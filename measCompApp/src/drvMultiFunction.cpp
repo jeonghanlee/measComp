@@ -2547,6 +2547,15 @@ asynStatus MultiFunction::writeInt32(asynUser *pasynUser, epicsInt32 value)
       status = ulAISetConfig(daqDeviceHandle_, AI_CFG_CHAN_TYPE, addr, value);
     #endif
     reportError(status, functionName, "Setting temperature sensor");
+    #ifndef _WIN32
+      // Selecting a thermocouple input leaves the unit with its default type, so the saved type is sent again.
+      if (!status && value == AI_TC && addr >= 0 && addr < MAX_SIGNALS && savedTCType_[addr] >= 0) {
+        if (boardFamily_ == USB_TC32) epicsThreadSleep(0.01);
+        status = ulAISetConfig(daqDeviceHandle_, AI_CFG_CHAN_TC_TYPE, addr, savedTCType_[addr]);
+        reportError(status, functionName, "Restoring thermocouple type");
+        if (!status) setIntegerParam(addr, thermocoupleType_, savedTCType_[addr]);
+      }
+    #endif
   }
 
   else if (function == temperatureWiring_) {

@@ -12,7 +12,7 @@ Remote milestone observed at: 2026-11-11T16:15:34Z; state: open; no open issue a
 Recheck remote milestone with `gh api repos/jeonghanlee/measComp/milestones/2`.
 Baseline commit: 9c39e491e463fac77f15cfcec16aa8b4a97cbf10
 
-Next session entry point: No row of the Milestone is open and all five issues of GitHub milestone 2 (#11 to #15) are closed; M11 (document the mixed value of the averaging temperature record) is Complete; the Backlog still has M9, narrowed to the two analog input reads at a low priority and still Open, and M10, which is Open and needs an owner decision on its priority and fixture scope before a plan of its own with an E-TC fixture can be written. The work for USB boards (M6, the exit of the USB counter poller; M7, the generator transport error; M8, the open-detect result at an input type change; and the gate G1) was retired as Complete on 2026-11-11 because the site has no USB board, and GitHub issues #9 and #10 of M7 and M8 were closed as not planned the same day. The new TC-32 diagnostic records reach the site only after the distribution moves its measComp pin (`SRC_TAG_MEASCOMP`, now `c38974e` in `configure/RELEASE` of the EPICS-env repository) to a commit of this branch, and after the site database of the tcmd repository loads them; the owner asked the EPICS-env session on 2026-11-11 to use the new measComp at its next release, where the pin is the decision of that session's owner, and the tcmd session was told to wait for that. When `tests/TC32.pm` changes, tell the session of the uldaq-env repository (named LAB-uldaq-env on 2026-11-24), whose tests copy the file: the commit that changed it, what changed for a consumer of the fixture, and the SHA-256 of the file after the change; the owner agreed to this on 2026-11-24. The fixture can use the per-channel values and the request shape that the single-request read added to `tests/TC32.pm`.
+Next session entry point: No row of the Milestone is open and all five issues of GitHub milestone 2 (#11 to #15) are closed; M11 (document the mixed value of the averaging temperature record) is Complete; the Backlog still has M9, narrowed to the two analog input reads at a low priority and still Open, and M10, which is Open and needs an owner decision on its priority and fixture scope before a plan of its own with an E-TC fixture can be written; M12 (thermocouple settings not sent to the unit after a sensor change or an IOC start with the unit off) and M13 (a power-off of the TC-32 of several hours on hardware) are Open with their priority undecided, the first remedy of M12 (the type sent again after the sensor write) was started on 2026-12-05 and passes its fixture case T1 in the working tree, and the real-unit run of 2026-12-04 with 1612c38 and ULDAQ 5bf26d9 is recorded under M1. The work for USB boards (M6, the exit of the USB counter poller; M7, the generator transport error; M8, the open-detect result at an input type change; and the gate G1) was retired as Complete on 2026-11-11 because the site has no USB board, and GitHub issues #9 and #10 of M7 and M8 were closed as not planned the same day. The new TC-32 diagnostic records reach the site only after the distribution moves its measComp pin (`SRC_TAG_MEASCOMP`, now `c38974e` in `configure/RELEASE` of the EPICS-env repository) to a commit of this branch, and after the site database of the tcmd repository loads them; the owner asked the EPICS-env session on 2026-11-11 to use the new measComp at its next release, where the pin is the decision of that session's owner, and the tcmd session was told to wait for that. When `tests/TC32.pm` changes, tell the session of the uldaq-env repository (named LAB-uldaq-env on 2026-11-24), whose tests copy the file: the commit that changed it, what changed for a consumer of the fixture, and the SHA-256 of the file after the change; the owner agreed to this on 2026-11-24. The fixture can use the per-channel values and the request shape that the single-request read added to `tests/TC32.pm`.
 
 ## Scope
 
@@ -107,14 +107,16 @@ The healthy port's count rises above the control's because the silent port stops
 - Observed 2026-11-08 with a first implementation that spaced every retry from the first failure: `reconnect` and `mac-known-absent` exceeded their 12-second recovery deadline, with 46 seconds between two attempts in `reconnect`, while `bounds-tc32-offline`, `bounds-e1608-offline`, `enum-e1608-init`, `mac-tc32-offline` and `endpoint-wrong-port` passed. The local evidence is under `work/m1-silent/early/`.
 - Landed: observed 2026-11-08T09:41:22Z after `git fetch`, `origin/site` is at commit 73a116466c52277443b666a3a2fe24588280def8, the same commit as the local `HEAD`, and the six changed paths of that commit (`measCompApp/src/drvMultiFunction.cpp`, `tests/reconnect_ioc.cpp`, `tests/test_reconnect.pl`, `tests/README.md`, `docs/reconnection.md`, `docs/milestone-9c39e49.md`) show no difference between that commit and `origin/site`. Recheck with `git diff 73a1164 origin/site -- <path>`.
 - Issue: the owner delegated the issue operations on 2026-11-08; the body was synchronized with the implemented rule and its five acceptance criteria were checked, a closing comment was posted and issue #11 was closed as completed at 2026-11-08T09:31:22Z. The read-back shows state CLOSED, label bug and milestone 2.
-- Remaining stalls: the 3-second stall of each attempt to a silent device needs the configurable timeouts of jeonghanlee/uldaq-env#3, and the lock cannot be split per device until the vendor registry is protected; both stay outside this unit.
+- Remaining stalls: the 3-second stall of each attempt to a silent device needs the configurable timeouts of jeonghanlee/uldaq-env#3, which ULDAQ 5bf26d9 provides with the default of 3000 ms and the driver does not set, and the lock cannot be split per device until the vendor registry is protected; both stay outside this unit.
 
 - Observed 2026-11-09 on a real TC-32 by the session that has the device, with the commit 4884b71 built in a scratch copy and one IOC running without a restart: after a network-cable pull of about 208 seconds and a power-off of about 253 seconds the Ti records went INVALID within a second and kept their last value, one read error line appeared at the onset, and the failed-connection lines came first three times 5.12 seconds apart and then 30.5 to 32.3 seconds apart, never above 60 seconds, 8 and 10 of them in all, with `LAST_ERROR_MESSAGE` holding the connection failure until recovery. The records were valid again 15 seconds after the device answered a ping following the power-off, and 33 seconds after it following the cable pull, where the attempt made two seconds after the ping failed and the next retry succeeded; the poll period returned to about 52.5 ms. The device was observed by ping at half-second steps, so onset and return are known to about a second. The effect on a second port could not be observed with one device.
 
 - Observed 2026-11-09 on the same TC-32 by the session that has the device, scratch builds of the commits named: the build before the retry spacing (0dd4827) kept one connection attempt every 5 seconds through a cable pull of about 607 seconds, 120 failed-connection lines 4.86 to 5.12 seconds apart, and the records were valid again about 3.5 seconds after the device answered a ping; build 4884b71 made about 20 lines for the same length of outage by the intervals measured above (arithmetic, not a measurement). In one IOC process without a restart a cable pull and then a power-off each started again with three attempts 5.12 seconds apart before the intervals grew, so the delay returns to five seconds after a successful connection. A power-off of about 7 minutes of the site IOC made 15 failed-connection lines, three at about 5.1 seconds and then 30 to 32 seconds apart.
 - Observed 2026-11-09 for a device that stays linked and stops answering: a host rule dropped every packet from the device while the link stayed up and was removed about 11 minutes later. One read error line appeared at the onset (the time at which the rule was added was not recorded, so the delay between the rule and the line is not known), the records went INVALID holding their value, and the failed-connection lines came three times 5.12 seconds apart and then 30.5 to 32.3 seconds apart, 24 in all and none for each poll; each failed attempt took about 3 seconds, so the interval of ten times the attempt was about 30 seconds, and the 60-second cap was not reached. The records were valid at the first attempt after the rule was removed. Reaching the cap needs attempts longer than 6 seconds, which this test did not produce.
 - Observed 2026-11-09 during a cable pull when the retry interval was already about 30 seconds: `asynEnable` and `asynAutoConnect` set to 0 and then 1 with the port address -1 restarted the five-second spacing (the next attempt came 5.4 and 5.6 seconds after the previous one, then three attempts at about 5 seconds, then 30 seconds); the same `asynEnable` with the device address 0 did not (the next attempt came 30.3 seconds later), because address 0 is a device address and the port-level connection is address -1. The command with address 0 for auto-connect was not tried. The commands were sent to the IOC console through its socket.
-- Not verified on hardware: the 60-second cap, and the effect of a silent device on a second port, which needs a second device.
+- Observed 2026-12-04 on the same TC-32 by the session that has the device (record: `docs/tcmd_real_device_verification.md` in the `tcmd` repository, commit 543f4cd), with measComp 1612c38 and ULDAQ 5bf26d9 (`libuldaq.so.1.2.2` SHA-256 `606354481400d6252c0037387ddb4eca140795d6cbf324dac578040008b6121e`, the same at the start and at the end). In its section "Loss and recovery with read-only records", with database copies that write no setting to the unit and one IOC process through all the losses: an IOC started with the unit powered off made connection failures only, five attempts 4.1 to 5.1 seconds apart and then about 41 seconds apart, and no read error line; each of three power-offs of about 2 minutes and one cable pull of 5 minutes 26 seconds gave one read error line with `err=7` and then failed-connection lines with `err=98`, three attempts 5.1 seconds apart and then 30.2 to 32.3 seconds apart; in every case 32 of 32 channels were valid again without an IOC restart. In its section "Outage of 2 h 27 min", with the cable out and the unit powered for 2 hours 27 minutes there were 284 failed connection attempts, all `err=98`, the first three 5.1 seconds apart and then 31.3 seconds apart on average and 32.5 seconds at most, none reaching 60 seconds; the IOC process was unchanged (resident size 24720 to 24768 kB, 38 threads, 39 file descriptors) and the log grew from 100493 to 132185 bytes; 32 of 32 channels were NO_ALARM within 2 seconds of the operator's message that the cable was back, and the driver writes no log line at a successful reconnect. In its section "Sensor removed and input disabled on channel 0", run after an IOC start with the unit powered off, a thermocouple removed from channel 0 read -9999 with a LOLO MAJOR alarm at the next 2-second observation and left the other 31 channels unchanged. The intervals agree with the ten-times rule for attempts of about 3 seconds. This is the report of that session; the measComp session did not repeat it.
+- Observed 2026-12-04 by the measComp session on the same TC-32 with the installed measComp 1612c38 and ULDAQ 5bf26d9, a 150-second IOC with read-only database copies: 32 of 32 channels valid with no alarm (28.29 to 37.90 degrees Celsius), no read error line and none for channels 32 to 63, `LastErrorMessage` empty.
+- Not verified on hardware: the 60-second cap, which needs attempts longer than 6 seconds; a power-off of several hours; and the effect of a silent device on a second port, which needs a second device.
 
 ##### GitHub Projection
 
@@ -501,6 +503,8 @@ Last Compared: 2026-11-11T16:15:34Z; remote updated at 2026-11-11T16:15:24Z
 | M9 | Persistent errors of the other poll-loop reads | Carry-forward | Open | No |  | The two analog input reads report a persistent error once per change as the temperature read does, or the owner records that they need not; the digital input, counter and scan status reads already report once per outage; the priority is low and the fixture is undecided; [detail](#m9---persistent-errors-of-the-other-poll-loop-reads) |
 | M10 | E-TC array read | Carry-forward | Open | No |  | The E-TC reads its channels with one request per poll and exposes its cold-junction temperatures, calibration table and calibration dates, verified with an E-TC protocol fixture; priority and fixture scope are undecided; [detail](#m10---e-tc-array-read) |
 | M11 | Mixed value at a state change of the averaging temperature record | Carry-forward | Complete | No |  | The user documentation states that the default temperature template publishes one value that mixes the old and the new state at each open-detection or scale change, and which setting avoids it; the default template is unchanged; [detail](#m11---mixed-value-at-a-state-change-of-the-averaging-temperature-record) |
+| M12 | Thermocouple settings not sent after a sensor change or an offline start | Carry-forward | Open | No |  | After a channel is set to disabled and back to a thermocouple input, and after an IOC start with the unit off, the driver sends the thermocouple type and open-detect setting to the unit, or the owner records that it need not, verified by reading the type back from the unit; priority undecided, and the first remedy (the type sent again after the sensor write) was started on 2026-12-05; issue #16; [detail](#m12---thermocouple-settings-not-sent-after-a-sensor-change-or-an-offline-start) |
+| M13 | Long power-off of the TC-32 on hardware | Carry-forward | Open | No |  | A power-off of the TC-32 of several hours with the IOC running is observed, with the retry intervals, the process size and the recovery recorded, or the owner records that it need not; the 60-second cap stays unverified until an attempt lasts longer than 6 seconds; [detail](#m13---long-power-off-of-the-tc-32-on-hardware) |
 | G1 | USB board for hardware verification | External gate | Complete | No |  | A USB board that exercises M7 or M8 is available and its model is recorded; retired on 2026-11-11 because the site has no USB board; [detail](#g1---usb-board-for-hardware-verification) |
 
 ### Backlog Details
@@ -895,6 +899,139 @@ Superseded Plan Artifacts: none
 - Read 2026-11-11: the `$(P)$(R)` record of `measCompTemperatureIn.template` has `DTYP` `asynFloat64Average`, and the record table of the user documentation says only that the field should be scanned periodically; the site `TC32-alsu.substitutions` of the `tcmd` repository sets `DTYP=asynFloat64` and `MDEL=-1` for every channel.
 - Landed: observed 2026-11-11T19:41:11Z after `git fetch`, `origin/site` is at commit 853295be9000566b6440550572417fd36ec1f859, the same commit as the local `HEAD`, and the path changed by the implementation commit cb05c18 (`docs/source/measCompMultiFunctionDoc.rst`) shows no difference between that commit and `origin/site`. Recheck with `git diff cb05c18 origin/site -- <path>`. There is no linked issue.
 - Remaining behavior: the default template is unchanged and still publishes one mixed value at a change of the open detection or of the scale; a user who needs none uses a modified copy of the template with `DTYP` `asynFloat64`. The documentation could not be rendered, because `sphinx-build` is not installed on the host.
+
+##### GitHub Projection
+
+Title: none
+Labels: none
+GitHub Milestone: none
+Observed State: none
+Observed Labels: none
+Observed Milestone: none
+Last Compared: never
+
+#### M12 - Thermocouple Settings Not Sent After A Sensor Change Or An Offline Start
+
+Origin: 9c39e49 / M12
+Identity History: none
+GitHub Issue: [#16](https://github.com/jeonghanlee/measComp/issues/16)
+Status: Open
+
+##### Summary
+
+The write of the temperature sensor of a channel (`temperatureSensor_`) calls only `ulAISetConfig()` with `AI_CFG_CHAN_TYPE` in `MultiFunction::writeInt32()`, and the saved thermocouple type and open-detect setting are sent to the device only at a connection (`restoreTemperatureConfig()`) and by their own writes (`drvMultiFunction.cpp`, read 2026-12-04). On the real TC-32 the session that has the device wrote `AI_DISABLED` and then `AI_TC` to the sensor of channel 0 on 2026-12-04: the reading was valid again within 3 seconds, the unit then held type J on that channel until the type was written again, and an IOC restart with the unit online wrote it again. The driver therefore keeps K in its parameter and in the saved copy while the channel holds J.
+
+The same gap exists when the IOC starts while the unit is powered off. The initialization writes of the records are rejected by asyn with "queueRequest error port not connected", so `writeInt32()` never runs for them and `savedTCType_` and `savedOpenDetect_` stay at -1; `restoreTemperatureConfig()` skips a setting that is -1, so the first connection after the unit is powered on sends no thermocouple type and no open-detect setting, and the unit keeps the state it holds (`drvMultiFunction.cpp` and the asyn message, read 2026-12-04). A power cycle with the IOC running after the settings were written is not affected: the saved values are sent again at the reconnect.
+
+##### Scope
+
+Decide whether the driver sends the saved type and open-detect setting of a channel again after the sensor write that selects a thermocouple, and whether the type and open-detect setting of the records reach the unit at its first connection after an IOC start with the unit off, or whether the behavior is documented instead.
+
+Out of scope: the restore of values written successfully before a connection loss, which sends them again, and the numbering of the site database, which belongs to the `tcmd` repository.
+
+##### Completion Criteria
+
+- The owner decides the priority and accepts the plan, including the second remedy (the connection signal), which needs the `tcmd` and EPICS-env sessions; the row is then moved to Not started, Deferred or retired with a dated decision.
+
+##### Dependencies And Decisions
+
+- Decision Date: 2026-12-04. The owner chose to register the observation as a backlog row with the priority and the remedy undecided.
+- Decision Date: 2026-12-04. The owner chose to include in this row the case that the driver does not send the type again after the unit is powered on when the IOC had started with it off.
+- Decision Date: 2026-12-05. The owner stated that the value of the record is the source of truth: when a connection is established the IOC writes the settings of the records to the unit, including when the IOC started first and the unit was powered on later.
+- Decision Date: 2026-12-05. The owner chose to start with the sensor write (the first remedy of the Implementation Plan), as the measComp session recommended.
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none
+Implementation Authorization: none
+Superseded Plan Artifacts: none
+
+1. After the sensor write that selects a thermocouple (`AI_TC`) succeeds, send the saved type of that channel to the unit again and set the type parameter to it; a channel whose saved type is -1 is left alone. The open-detect setting is not sent again, because its per-channel item cannot be read on the real TC-32 and the setting belongs to a channel bank. The change is in the working tree of 2026-12-05, compiles through `tests/build_reconnect.pl`, passes the case T1 on the fixture, and is not committed.
+2. Make the records the source of truth at every connection: the driver reports that it is connected, and the template processes the setting records again on that event so that their values reach the unit even when the IOC started with the unit off. This changes the shipped template and the database of the site, so the `tcmd` and EPICS-env sessions are consulted first; it is not started.
+3. Read the type of every channel back from the device or the fixture in the cases T1 and T2.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Write the sensor of one channel to disabled and back to a thermocouple after a type has been written, then read the type of every channel from the device or the fixture. | Common integration environment, or the real TC-32 with the session that has it | The channel holds the written type; the driver before the change returns J on that channel. |
+| T2 | Integration | Start the IOC with the unit off and the type records at a type other than J, power the unit on, then read the type of every channel from the device or the fixture. | Common integration environment, or the real TC-32 with the session that has it | The unit holds the type of the records; the driver before the change leaves the type the unit already holds. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | 2026-12-05 | Common integration environment (TC32 fixture, ULDAQ 5bf26d9), uncommitted working tree | Passed with the change; failed without it | `perl tests/test_reconnect.pl --case temperature-sensor IOC DBD TEMPLATE LOG` after the setup of `tests/README.md`: with the change all five checks passed and channel 0 held type K (2) after the enable; the IOC built from HEAD 207c45b failed the check "enabled channel holds the type written before" with type J (1) on channel 0. The cases reconnect, temperature-diagnostics and temperature-array also exited 0 with the change. Rerun after the commit to name the commit |
+| T2 | Not run | Common integration environment | Pending | none |
+
+##### Closure Evidence
+
+- Observed 2026-12-04 by the session that has the device (record: `docs/tcmd_real_device_verification.md` in the `tcmd` repository, commit 543f4cd), with measComp 1612c38 and ULDAQ 5bf26d9: after the sensor of channel 0 was written to 1073741824 (`AI_DISABLED`) the channel read -11111 with a LOLO MAJOR alarm within 2 seconds and the other 31 channels were unchanged; after the write of 2 (`AI_TC`) a valid reading returned within 3 seconds, and the unit held type J on that channel until the thermocouple type was written again. This is the report of that session; the measComp session did not repeat it.
+- Recorded 2026-12-04 in the same record, section "IOC started before the unit": the initialization writes of OpenTCDetect, Scale, TCType and Filter on 32 channels were all rejected with "port not connected", the setting records kept their loaded values with INVALID severity on all 128 records, no setting is reported as sent at the first connection (see the next bullet for what that rests on); an IOC restart with the unit online wrote them. That `savedTCType_` and `savedOpenDetect_` stay at -1 follows from the source and was not measured. For a power cycle with the IOC running, the record says in its section "Thermocouple type numbering" that the unit kept type K, which agrees with the restore of the saved values at the reconnect. This is the report of that session; the measComp session did not repeat it.
+- Reported 2026-12-05 by the session that has the device, in answer to the measComp session, with measComp 1612c38 and ULDAQ 5bf26d9; the type of a channel was read directly with `ulAIGetConfig(AI_CFG_CHAN_TC_TYPE)` after the IOC was stopped, because the unit refuses a second connection. Channel 0 alone: written 1073741824 then 2, direct read index 0 = 1 (J) and indexes 1 to 31 = 2 (K); the unit type just before the test was not read (last read 12 minutes earlier, 32 x K). All 32 channels written 1073741824 then 2: the enable write 9 seconds after the disable and valid readings at the next read 6 seconds after the enable (not a measured delay), direct read 32 x 1 (J) while the 32 records still showed "Type K". A write of "Type K" to the 32 TCType records, which already held "Type K", gave 32 x 2 (K) in the direct read. A power cycle with the IOC running and a packet capture: 32 write frames of the type were sent at the reconnect and the unit had kept its type across the power-off. The raw files are in the working tree of that session, untracked.
+- Not shown by those observations: the record "IOC started before the unit" does not show whether a type reached the unit, because the raw value of the record and the type the unit already held were both 1 and no direct read or capture covers that connection; the statement that no setting was sent rests on the rejected writes and the INVALID records. The planned run of 2026-12-07 sets the type records to J while the unit holds K to settle it. Also not observed: a disable and enable followed by a power cycle, the open-detect setting per channel (the per-channel item returns err=24 on this unit; `AI_CFG_OTD_MODE` index 0 and 1 returned 2), and the delay between the enable write and the type change.
+- Issue: the owner delegated the issue operations on 2026-12-04 and issue #16 was created from a body that states the two cases, the cause and three acceptance criteria. The read-back shows state OPEN, label bug, assignee jeonghanlee and no milestone.
+
+##### GitHub Projection
+
+Title: Send thermocouple settings to the unit
+Labels: bug
+GitHub Milestone: none
+Observed State: open
+Observed Labels: bug
+Observed Milestone: none
+Last Compared: 2026-12-05T03:18:51Z; remote updated at 2026-12-05T03:14:46Z
+
+#### M13 - Long Power-Off Of The TC-32 On Hardware
+
+Origin: 9c39e49 / M13
+Identity History: none
+GitHub Issue: none
+Status: Open
+
+##### Summary
+
+The real-unit run of 2026-12-04 held the cable out for 2 hours 27 minutes with the unit powered, and three power cycles, but did not leave the unit powered off for hours. A powered-off unit may answer the connection differently from a unit that is powered with the cable out, so the attempt duration, the retry interval and the 60-second cap are known only for the cases that ran (see the observations of M1).
+
+##### Scope
+
+Decide whether to observe a power-off of the TC-32 of several hours with the IOC running, and record the attempt durations, the retry intervals, the process size and the recovery.
+
+Out of scope: the second port, which needs a second device, and the fixture.
+
+##### Completion Criteria
+
+- The owner decides whether the observation is made, and the row is then moved to Not started, Deferred or retired with a dated decision.
+
+##### Dependencies And Decisions
+
+- Decision Date: 2026-12-04. The owner chose to register this observation as a backlog row with the priority undecided.
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none
+Implementation Authorization: none
+Superseded Plan Artifacts: none
+
+1. With the owner at the unit, run an IOC with read-only database copies, switch the power off for the agreed time, and record each attempt with its start, duration and error code, and the process size at the start and at the end.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Hardware | Power the TC-32 off for several hours with the IOC running, then power it on. | The lab TC-32, measComp 1612c38 or later, ULDAQ 5bf26d9 | Records INVALID during the outage and valid after the unit answers, retry intervals of at most 60 seconds, no growth of the process. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | Not run | The lab TC-32 | Pending | none |
+
+##### Closure Evidence
+
+- Not run: the 2026-12-04 run of the session that has the device kept the unit powered during its longest outage and did not test a power-off of hours (reported by that session).
 
 ##### GitHub Projection
 

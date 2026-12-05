@@ -40,7 +40,10 @@ my %CASES = map { $_ => 1 } qw(reconnect digital-word digital-control digital-po
     mac-tc32-online mac-tc32-offline mac-two-ports mac-known-absent
     endpoint-same-ip endpoint-mixed endpoint-distinct-ip endpoint-default-port endpoint-alt-port
     endpoint-hostname endpoint-hostname-port endpoint-wrong-port silent-device read-error temperature-array
-    temperature-diagnostics);
+    temperature-diagnostics temperature-sensor);
+my $SENSOR_DISABLED = 1073741824;
+my $SENSOR_THERMOCOUPLE = 2;
+my $TC_TYPE_K = 2;
 my $ALT_DISCOVERY_PORT = 54221;
 my $UNUSED_DISCOVERY_PORT = 54231;
 my $SILENT_ADDRESS = '192.0.2.3';
@@ -1406,6 +1409,36 @@ sub reconnect_device {
     return healthy($run, $device->{temperature});
 }
 
+# The temperature-sensor case checks the thermocouple type that a network TC32 holds after the sensor of
+# a channel is disabled and enabled again; ULDAQ sets the type of an enabled channel to J.
+sub device_type {
+    my ($device, $channel) = @_;
+    return unpack('C', substr($device->{types}, $channel, 1));
+}
+
+sub exercise_sensor {
+    my ($run) = @_;
+    my $device = $run->{device};
+    read_prefix($run, 'READY');
+    healthy($run, 22.5);
+
+    check($run, 'temperature sensor type K written to channel 0',
+        command($run, "TC $TC_TYPE_K") eq 'RESULT 0'
+        && wait_condition($run, sub { device_type($device, 0) == $TC_TYPE_K; }), unpack('H*', $device->{types}));
+    check($run, 'temperature sensor disabled channel holds type 0',
+        command($run, "WRITESET TEMPERATURE_SENSOR $SENSOR_DISABLED") eq 'RESULT 0'
+        && wait_condition($run, sub { device_type($device, 0) == 0; }), unpack('H*', $device->{types}));
+    check($run, 'temperature sensor enabled channel holds the type written before',
+        command($run, "WRITESET TEMPERATURE_SENSOR $SENSOR_THERMOCOUPLE") eq 'RESULT 0'
+        && wait_condition($run, sub { device_type($device, 0) == $TC_TYPE_K; }), unpack('H*', $device->{types}));
+    my $type = setting_value($run, 'THERMOCOUPLE_TYPE');
+    check($run, 'temperature sensor type parameter equals the type of the device',
+        $type->{status} == 0 && $type->{value} == $TC_TYPE_K, $type);
+    my @others = map { device_type($device, $_) } 1 .. 31;
+    check($run, 'temperature sensor other channels keep their type', !grep({ $_ != 1 } @others), \@others);
+    return;
+}
+
 sub exercise_diagnostics {
     my ($run) = @_;
     my $device = $run->{device};
@@ -1852,7 +1885,8 @@ sub main {
         if ($case =~ /\Amac-/) { setup_mac($run); }
         elsif ($case =~ /\Aendpoint-/) { setup_endpoint($run); }
         elsif ($case eq 'silent-device') { setup_silent($run); }
-        elsif ($case eq 'read-error' || $case eq 'temperature-array' || $case eq 'temperature-diagnostics') {
+        elsif ($case eq 'read-error' || $case eq 'temperature-array' || $case eq 'temperature-diagnostics'
+            || $case eq 'temperature-sensor') {
             $run->{device} = TC32->new();
             $run->{device}{online} = 1;
         }
@@ -1867,6 +1901,7 @@ sub main {
         elsif ($case eq 'read-error') { exercise_read_error($run); }
         elsif ($case eq 'temperature-array') { exercise_array($run); }
         elsif ($case eq 'temperature-diagnostics') { exercise_diagnostics($run); }
+        elsif ($case eq 'temperature-sensor') { exercise_sensor($run); }
         elsif ($case =~ /\Amac-/) { exercise_mac($run); }
         elsif ($run->{model}) { exercise_enums($run); }
         elsif ($case eq 'reconnect') { exercise($run); }
@@ -1914,7 +1949,7 @@ Print usage and exit successfully.
 
 =item --case NAME
 
-Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array or temperature-diagnostics. Each invocation creates a fresh IOC and its external fixtures.
+Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics or temperature-sensor. Each invocation creates a fresh IOC and its external fixtures.
 
 Enum cases compare all record enum states with public driver reads and model-specific expected values, write every supported selection through the record, and check RVAL, SDEF, asynchronous completion, alarm severity and public driver readback. They repeat two transport failures and reconnects. The init case holds the real IOC after record initialization, enables device responses, proves connection while interruptAccept is zero, and resumes IOC initialization.
 
@@ -1931,6 +1966,8 @@ The read-error case switches a persistent common-mode condition on for channels 
 The temperature-array case checks that a network TC32 is read with one request for all channels when they share a temperature scale and with three requests when channel 0 is at Fahrenheit and channel 31 at Kelvin, counted from the fixture traffic against the digital read of each poll. It requires each channel to keep its own scale, the records of one poll to carry the time of that poll and to advance with it, an open channel to read -9999 and stay valid beside a disabled channel that reads -11111 and a common-mode channel that is invalid with its held value, the TSE macro of the template to default to 0, a request that fails without a connection error to fail every channel and keep the port connected, a transport error to fail every channel, and the port to recover.
 
 The temperature-diagnostics case checks the cold-junction temperatures, the mains rejection frequency, the calibration table and the calibration dates of a network TC32. It counts the cold-junction requests of polls against the digital read of each poll and checks their channel mask, compares the cold-junction records of channels 0 and 31 with distinct fixture values and follows a change, sets the open detection and then the rejection frequency and the calibration table and checks that each changes only its own bit of the measurement byte, forces a connection error with the device configuration reset and requires the bits and the readbacks to come back, and compares the factory and field date strings with strings built from the fixture dates in the format ULDAQ returns, the local time formatted with %c. It checks the field date in three steps: it stays the 60 Hz date when the rejection frequency is set without a reconnect, it stays the 60 Hz date after a reconnect that lost the device configuration although 50 Hz is restored, and it becomes the 50 Hz date after a reconnect that kept the configuration. It writes 0 and 3 to each setting through the IOC and requires both writes to be rejected with the measurement byte and the readback unchanged and no configuration write on the wire. It also makes every cold-junction read fail with the bad-size fault kept armed and checks that only the cold-junction records go to error, that the failure is reported once, and that the records recover with one return-to-normal line. It requires the IOC to exit normally.
+
+The temperature-sensor case writes thermocouple type K to channel 0 of a network TC32, writes the sensor of that channel to disabled and then to thermocouple, and reads the type of every channel from the fixture. It requires type 0 while the channel is disabled, type K after the channel is enabled again, the type parameter of the driver to equal it, and the other 31 channels to keep type J. ULDAQ sets the type of an enabled channel to J, so a driver that does not send the saved type again leaves J on the channel.
 
 =back
 
