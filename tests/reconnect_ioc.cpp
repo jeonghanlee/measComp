@@ -91,6 +91,34 @@ static int writeDigital(const char *parameter, unsigned int value, unsigned int 
     return pasynUInt32DigitalSyncIO->writeOnce("DAQ", 1, value, mask, 2.0, parameter);
 }
 
+// Loads the records of the 8 channels of an E-TC: the temperature records and, with RECONNECT_REAPPLY set,
+// the asyn record of the port and the records that process the type and open detection records of every
+// channel again at a connection.
+static int loadEtc(const char *inputTemplate)
+{
+    std::string directory(inputTemplate);
+    directory = directory.substr(0, directory.find_last_of('/') + 1);
+    char macros[160];
+#ifdef RECONNECT_ASYN_DB
+    bool reapply = std::getenv("RECONNECT_REAPPLY") != 0;
+    if (reapply && dbLoadRecords(RECONNECT_ASYN_DB, "P=TEST:,R=asyn,PORT=DAQ,ADDR=0,IMAX=80,OMAX=80")) return 6;
+#endif
+    for (int channel = 0; channel < 8; channel++) {
+        std::snprintf(macros, sizeof(macros), "P=TEST:,R=T%d,PORT=DAQ,ADDR=%d,SCAN=I/O Intr,PREC=3,TSE=-2",
+            channel, channel);
+        if (dbLoadRecords(inputTemplate, macros)) return 6;
+#ifdef RECONNECT_ASYN_DB
+        if (reapply) {
+            std::string reapplyTemplate = directory + "measCompTemperatureInReconnect.template";
+            std::snprintf(macros, sizeof(macros), "P=TEST:,R=T%d,PORT=DAQ,ADDR=%d,ASYNREC=TEST:asyn",
+                channel, channel);
+            if (dbLoadRecords(reapplyTemplate.c_str(), macros)) return 6;
+        }
+#endif
+    }
+    return 0;
+}
+
 static int loadEnums(const char *inputTemplate, const char *model)
 {
     std::string directory(inputTemplate);
@@ -331,6 +359,8 @@ int main(int argc, char **argv)
             if (loadBounds(argv[2], argv[5])) return 6;
         } else if (loadEnums(argv[2], argv[5])) return 6;
         if (!std::strcmp(argv[6], "init")) initHookRegister(enumInitHook);
+    } else if (std::getenv("RECONNECT_ETC")) {
+        if (loadEtc(argv[2])) return 6;
     } else {
         if (dbLoadRecords(argv[2], "P=TEST:,R=T0,PORT=DAQ,ADDR=0,SCAN=I/O Intr,PREC=3,TSE=-2")) return 6;
         if (dbLoadRecords(argv[2], "P=TEST:,R=T1,PORT=DAQ,ADDR=1,SCAN=I/O Intr,PREC=3,TSE=-2")) return 6;

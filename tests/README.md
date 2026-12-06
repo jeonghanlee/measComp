@@ -73,6 +73,7 @@ the IOC. `test_reconnect.pl` controls the IOC through pipes and evaluates its
 output. `TC32.pm` serves the external device protocol through a nonblocking
 socket event loop while the test waits for IOC responses. `E1608.pm` uses the
 same Ethernet framing with E-1608 discovery, calibration-memory and I/O payloads.
+`ETC.pm` uses it with the E-TC discovery reply and its 8-channel temperature, configuration, alarm, digital and counter payloads.
 
 The default `reconnect` fixture starts offline, then becomes available. It sends a valid 22.5 C
 baseline, tests EOF during the final temperature channel, a short digital-input response and
@@ -541,6 +542,19 @@ timeout 120s perl "$RUNNER" --case temperature-reapply-offline "$IOC" "$DBD" "$T
 exit
 ```
 
+## E-TC cases
+
+`etc-connect`, `etc-sensor` and `etc-reapply-offline` run the IOC against `ETC.pm`, an E-TC with 8 thermocouple channels, one measurement byte for the whole unit and no EXP-32. The test IOC loads the temperature records of channels 0 to 7 when `RECONNECT_ETC` is set in its environment, and with `RECONNECT_REAPPLY` also the asyn record and `measCompTemperatureInReconnect.template` for the 8 channels; the test script sets `RECONNECT_ETC` for the three cases and `RECONNECT_REAPPLY` for `etc-reapply-offline` only. `etc-connect` starts the IOC with the unit off, switches it on and requires the 8 records to show 22.5 with severity 0, one temperature request for each channel (masks `01` to `80`), no unsupported fixture command and a normal IOC exit. `etc-sensor` follows `temperature-sensor` on channel 0 and requires the other 7 channels to keep type J. `etc-reapply-offline` follows `temperature-reapply-offline` and requires the types 1 to 8 and the open detection of the unit at the first connection. The fixture answers from the ULDAQ source, so the cases show what the driver and the template send to an E-TC, not how a real E-TC answers. Enter the namespace shell and create the addresses as in the first section of this file before the block, because its last line leaves that shell:
+
+```bash
+export TEMPLATE="$PWD/measCompApp/Db/measCompTemperatureIn.template"
+export IOC="$BUILD/reconnect-ioc"
+export DBD="$BUILD/reconnect.dbd"
+export RUNNER="$PWD/tests/test_reconnect.pl"
+timeout 120s perl "$RUNNER" --case etc-reapply-offline "$IOC" "$DBD" "$TEMPLATE" "$BUILD/etc-reapply-offline.log"
+exit
+```
+
 ## Exit loop
 
 The driver stops and joins each port's poller thread in an exit handler, so
@@ -591,7 +605,7 @@ command must print no error; the compile prints deprecation warnings about
 `configFuncDef` and `showDevicesFuncDef`, which are expected.
 
 ```bash
-for f in test_reconnect.pl build_reconnect.pl TC32.pm E1608.pm; do perl -I tests -wc tests/$f; podchecker tests/$f; done
+for f in test_reconnect.pl build_reconnect.pl TC32.pm E1608.pm ETC.pm; do perl -I tests -wc tests/$f; podchecker tests/$f; done
 for m in Cwd Digest::SHA File::Path File::Spec FindBin Getopt::Long JSON::PP Pod::Usage POSIX Time::HiRes Errno File::Basename IO::Handle IO::Select Scalar::Util IO::Socket::INET Socket; do perl -M$m -e1 || echo "missing $m"; done
 perl tests/test_reconnect.pl --help
 perl tests/build_reconnect.pl --help
@@ -600,7 +614,7 @@ env -u BASE -u ASYN -u BUILD -u ULDAQ_INCLUDE -u ULDAQ_LIB perl tests/build_reco
 ```
 
 ```bash
-docker run --rm --network none -v "$PWD":/w:ro jeonghanlee/rocky8-epics:1.1.0 bash -c 'cd /w && for f in test_reconnect.pl build_reconnect.pl TC32.pm E1608.pm; do perl -I tests -wc tests/$f; podchecker tests/$f; done'
+docker run --rm --network none -v "$PWD":/w:ro jeonghanlee/rocky8-epics:1.1.0 bash -c 'cd /w && for f in test_reconnect.pl build_reconnect.pl TC32.pm E1608.pm ETC.pm; do perl -I tests -wc tests/$f; podchecker tests/$f; done'
 docker run --rm --network none -v "$PWD":/w:ro jeonghanlee/rocky8-epics:1.1.0 bash -c 'B=/opt/epics/1.3.0/rocky-8.10/7.0.10; for f in measCompApp/src/drvMultiFunction.cpp tests/reconnect_ioc.cpp; do g++ -Wall -Wextra -fsyntax-only -Wno-write-strings -Wno-unused-parameter -I$B/base/include -I$B/base/include/os/Linux -I$B/base/include/compiler/gcc -I$B/modules/asyn-4.46.0/include -I$B/vendor/include -I/w/measCompApp/src /w/$f; done'
 ```
 
@@ -650,6 +664,8 @@ driver defect.
 | `tin-call-status` | Give every channel of a request the status of the call | `temperature array open channel reads -9999 and stays valid` in `temperature-array` |
 | `reapply-no-link` | Remove the link `LNK1` from the record `ConnectReapply` to the type record in the copy of `measCompTemperatureInReconnect.template` that lies in a copy of the whole directory `measCompApp/Db`, and run with `measCompTemperatureIn.template` of that directory copy as `TEMPLATE`, because the IOC reads the reapply template from the directory of `TEMPLATE` | `temperature reapply types of all 32 channels reach the device at the first connection` in `temperature-reapply-offline` |
 | `reapply-no-trigger` | Replace ` CP` by ` NPP` in the input link of the record `ConnectTrigger` in the copy of `measCompTemperatureInReconnect.template` that lies in a copy of the whole directory `measCompApp/Db`, and run with `measCompTemperatureIn.template` of that directory copy as `TEMPLATE`, because the IOC reads the reapply template from the directory of `TEMPLATE` | `temperature reapply types of all 32 channels reach the device at the first connection` in `temperature-reapply-offline` |
+| `etc-no-resend` | Remove the block of `writeInt32()` that sends the saved thermocouple type after the sensor write, in a copy of the repository that is built and run | `E-TC enabled channel holds the type written before` in `etc-sensor` |
+| `etc-no-reapply` | Do not set `reapply` for `etc-reapply-offline` in a copy of `test_reconnect.pl`, so the asyn record and the reapply template are not loaded | `E-TC reapply types of all 8 channels reach the unit at the first connection` in `etc-reapply-offline` |
 | `no-cold-junction-read` | Skip the `readColdJunctions()` call in the poll loop | `temperature diagnostics one cold-junction request per poll` in `temperature-diagnostics` |
 | `no-bank-restore` | Do not keep the written rejection frequency and calibration table for the restore after a reconnect | `temperature diagnostics settings are written again after a reconnect that lost them` in `temperature-diagnostics` |
 | `swapped-dates` | Publish the factory date as the field date and the field date as the factory date | `temperature diagnostics factory date is the fixture factory date` in `temperature-diagnostics` |

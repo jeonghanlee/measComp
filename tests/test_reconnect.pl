@@ -17,6 +17,7 @@ use Scalar::Util qw(looks_like_number);
 use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC sleep);
 use TC32;
 use E1608;
+use ETC;
 
 my $JSON = JSON::PP->new->canonical;
 my $signal_status = 0;
@@ -40,7 +41,8 @@ my %CASES = map { $_ => 1 } qw(reconnect digital-word digital-control digital-po
     mac-tc32-online mac-tc32-offline mac-two-ports mac-known-absent
     endpoint-same-ip endpoint-mixed endpoint-distinct-ip endpoint-default-port endpoint-alt-port
     endpoint-hostname endpoint-hostname-port endpoint-wrong-port silent-device read-error temperature-array
-    temperature-diagnostics temperature-sensor temperature-reapply-offline temperature-reapply-cycle);
+    temperature-diagnostics temperature-sensor temperature-reapply-offline temperature-reapply-cycle
+    etc-connect etc-sensor etc-reapply-offline);
 my $SENSOR_DISABLED = 1073741824;
 my $SENSOR_THERMOCOUPLE = 2;
 my $TC_TYPE_K = 2;
@@ -99,6 +101,8 @@ sub launch_ioc {
         $SIG{INT} = $SIG{TERM} = $SIG{PIPE} = 'DEFAULT';
         delete $ENV{RECONNECT_REAPPLY};
         $ENV{RECONNECT_REAPPLY} = 1 if $run->{reapply};
+        delete $ENV{RECONNECT_ETC};
+        $ENV{RECONNECT_ETC} = 1 if $run->{etc};
         {
             no warnings 'exec';
             exec { $executable } $executable, $dbd, $template, $device_id, $binary_template, @extra;
@@ -1523,6 +1527,105 @@ sub exercise_reapply_cycle {
     return;
 }
 
+# The E-TC cases run the same IOC against the ETC fixture, which has 8 thermocouple channels, one measurement
+# byte for the whole unit and no EXP-32. The first connection case checks that the 8 channels are read, the
+# sensor case that an E-TC holds the thermocouple type written before the sensor of a channel was disabled
+# and enabled again, and the offline case that measCompTemperatureInReconnect.template delivers the types and
+# the open detection of the 8 channels at the first connection of an IOC started with the unit off.
+my $ETC_CHANNELS = 8;
+
+sub etc_healthy {
+    my ($run, $value) = @_;
+    return wait_for($run, sub {
+        my ($state) = @_;
+        return $state->{connected} == 1 && $state->{severity} == 0 && $state->{udf} == 0
+            && abs($state->{value} - $value) < 0.001;
+    });
+}
+
+sub etc_request_masks {
+    my ($device) = @_;
+    my %masks = map { unpack('C', pack('H*', substr($_->{payload}, 0, 2))) => 1 }
+        grep { $_->{command} == 0x10 } @{$device->{traffic}};
+    return join(',', map { sprintf('%02x', $_) } sort { $a <=> $b } keys %masks);
+}
+
+sub exercise_etc_connect {
+    my ($run) = @_;
+    my $device = $run->{device};
+    read_prefix($run, 'READY');
+    my $initial = state($run);
+    check($run, 'E-TC IOC started with the unit off', $initial->{connected} == 0 && $initial->{severity} == 3, $initial);
+    $device->{online} = 1;
+    etc_healthy($run, 22.5);
+    my @records = map { wait_record($run, "TEST:T$_", 22.5) } 0 .. $ETC_CHANNELS - 1;
+    check($run, 'E-TC temperature records of all 8 channels show the fixture value',
+        !grep({ abs($_->{value} - 22.5) >= 0.001 || $_->{severity} != 0 || $_->{undefined} } @records), \@records);
+    check($run, 'E-TC channels are read one request each',
+        etc_request_masks($device) eq '01,02,04,08,10,20,40,80', etc_request_masks($device));
+    check($run, 'E-TC fixture commands supported', !@{$device->{errors}}, $device->{errors});
+    print {$run->{input}} "QUIT\n" or die "IOC input write: $!\n";
+    wait_exit($run, $EXIT_TIMEOUT) or die "IOC exit deadline exceeded\n";
+    check($run, 'E-TC IOC exits normally', $run->{ioc_exit} == 0, $run->{ioc_exit});
+    return;
+}
+
+sub exercise_etc_sensor {
+    my ($run) = @_;
+    my $device = $run->{device};
+    read_prefix($run, 'READY');
+    etc_healthy($run, 22.5);
+    check($run, 'E-TC type K written to channel 0',
+        command($run, "TC $TC_TYPE_K") eq 'RESULT 0'
+        && wait_condition($run, sub { device_type($device, 0) == $TC_TYPE_K; }), unpack('H*', $device->{types}));
+    check($run, 'E-TC disabled channel holds type 0',
+        command($run, "WRITESET TEMPERATURE_SENSOR $SENSOR_DISABLED") eq 'RESULT 0'
+        && wait_condition($run, sub { device_type($device, 0) == 0; }), unpack('H*', $device->{types}));
+    check($run, 'E-TC enabled channel holds the type written before',
+        command($run, "WRITESET TEMPERATURE_SENSOR $SENSOR_THERMOCOUPLE") eq 'RESULT 0'
+        && wait_condition($run, sub { device_type($device, 0) == $TC_TYPE_K; }), unpack('H*', $device->{types}));
+    my $type = setting_value($run, 'THERMOCOUPLE_TYPE');
+    check($run, 'E-TC type parameter equals the type of the device',
+        $type->{status} == 0 && $type->{value} == $TC_TYPE_K, $type);
+    my @others = map { device_type($device, $_) } 1 .. $ETC_CHANNELS - 1;
+    check($run, 'E-TC other channels keep their type', !grep({ $_ != 1 } @others), \@others);
+    check($run, 'E-TC fixture commands supported', !@{$device->{errors}}, $device->{errors});
+    return;
+}
+
+sub etc_reapply_done {
+    my ($device) = @_;
+    for my $channel (0 .. $ETC_CHANNELS - 1) {
+        return 0 if device_type($device, $channel) != reapply_type($channel) + 1;
+    }
+    return !(measurement($device, 0) & 1) ? 1 : 0;
+}
+
+sub exercise_etc_reapply_offline {
+    my ($run) = @_;
+    my $device = $run->{device};
+    read_prefix($run, 'READY');
+    check($run, 'E-TC reapply IOC started with the unit off', state($run)->{connected} == 0, undef);
+    my @retained;
+    for my $channel (0 .. $ETC_CHANNELS - 1) {
+        push @retained, [command($run, "PUT TEST:T${channel}TCType " . reapply_type($channel)),
+            command($run, "PUT TEST:T${channel}OpenTCDetect 1")];
+    }
+    my @lost = grep { $retained[$_][0] !~ /\ARESULT -?\d+ (\d+)\z/ || $1 != reapply_type($_)
+        || $retained[$_][1] !~ /\ARESULT -?\d+ 1\z/ } 0 .. $ETC_CHANNELS - 1;
+    check($run, 'E-TC reapply records keep their value while the port is disconnected', !@lost, \@retained);
+    $device->{measure} = "\x01";
+    $device->{online} = 1;
+    wait_connected($run, 1);
+    my $reached = wait_condition($run, sub { etc_reapply_done($device); }, 30);
+    check($run, 'E-TC reapply types of all 8 channels reach the unit at the first connection', $reached,
+        {types => unpack('H*', $device->{types}), measure => unpack('H*', $device->{measure})});
+    check($run, 'E-TC reapply open detection of the unit is enabled', !(measurement($device, 0) & 1),
+        unpack('H*', $device->{measure}));
+    check($run, 'E-TC fixture commands supported', !@{$device->{errors}}, $device->{errors});
+    return;
+}
+
 sub exercise_diagnostics {
     my ($run) = @_;
     my $device = $run->{device};
@@ -1974,6 +2077,12 @@ sub main {
             $run->{device} = TC32->new();
             $run->{device}{online} = 1;
         }
+        elsif ($case =~ /\Aetc-/) {
+            $run->{device} = ETC->new();
+            $run->{device}{online} = 1 unless $case eq q(etc-reapply-offline) || $case eq q(etc-connect);
+            $run->{etc} = 1;
+            $run->{reapply} = 1 if $case eq q(etc-reapply-offline);
+        }
         elsif ($case =~ /\Atemperature-reapply-/) {
             $run->{device} = TC32->new();
             $run->{device}{online} = 1 if $case eq 'temperature-reapply-cycle';
@@ -1993,6 +2102,9 @@ sub main {
         elsif ($case eq 'temperature-sensor') { exercise_sensor($run); }
         elsif ($case eq 'temperature-reapply-offline') { exercise_reapply_offline($run); }
         elsif ($case eq 'temperature-reapply-cycle') { exercise_reapply_cycle($run); }
+        elsif ($case eq q(etc-connect)) { exercise_etc_connect($run); }
+        elsif ($case eq q(etc-sensor)) { exercise_etc_sensor($run); }
+        elsif ($case eq q(etc-reapply-offline)) { exercise_etc_reapply_offline($run); }
         elsif ($case =~ /\Amac-/) { exercise_mac($run); }
         elsif ($run->{model}) { exercise_enums($run); }
         elsif ($case eq 'reconnect') { exercise($run); }
@@ -2040,7 +2152,7 @@ Print usage and exit successfully.
 
 =item --case NAME
 
-Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline or temperature-reapply-cycle. Each invocation creates a fresh IOC and its external fixtures.
+Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, etc-connect, etc-sensor or etc-reapply-offline. Each invocation creates a fresh IOC and its external fixtures.
 
 Enum cases compare all record enum states with public driver reads and model-specific expected values, write every supported selection through the record, and check RVAL, SDEF, asynchronous completion, alarm severity and public driver readback. They repeat two transport failures and reconnects. The init case holds the real IOC after record initialization, enables device responses, proves connection while interruptAccept is zero, and resumes IOC initialization.
 
@@ -2061,6 +2173,8 @@ The temperature-diagnostics case checks the cold-junction temperatures, the main
 The temperature-sensor case writes thermocouple type K to channel 0 of a network TC32, writes the sensor of that channel to disabled and then to thermocouple, and reads the type of every channel from the fixture. It requires type 0 while the channel is disabled, type K after the channel is enabled again, the type parameter of the driver to equal it, and the other 31 channels to keep type J. ULDAQ sets the type of an enabled channel to J, so a driver that does not send the saved type again leaves J on the channel.
 
 The temperature-reapply-offline case starts the IOC with a network TC32 off, sets the type and open detection records of the 32 channels while the port is disconnected, requires the records to keep their values, switches the device on and requires each channel to hold the type of its record and bank 0 the open detection of its records at the first connection, with bank 32 and the channels 32 to 63 unchanged. The temperature-reapply-cycle case writes the same records to a connected device, makes the device lose its configuration and reconnect, and requires the types and the open detection to be restored and no type write after the reconnect to disagree with the records. Both load the asyn record of the port and measCompTemperatureInReconnect.template for the 32 channels, which the test IOC does only when the case asks for it.
+
+The etc-connect, etc-sensor and etc-reapply-offline cases run the same IOC against the ETC fixture, an E-TC with 8 thermocouple channels. The test IOC loads the temperature records of the 8 channels when RECONNECT_ETC is set in its environment, which the test script does for these cases. etc-connect starts with the unit off, switches it on, and requires the 8 temperature records to show the fixture value with severity 0, one temperature request for each channel and no unsupported fixture command. etc-sensor does for channel 0 of the E-TC what temperature-sensor does for a TC32 and requires the other 7 channels to keep type J. etc-reapply-offline does for the 8 channels what temperature-reapply-offline does for 32: it loads measCompTemperatureInReconnect.template and requires the types and the open detection of the unit at the first connection.
 
 =back
 
