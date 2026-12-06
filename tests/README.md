@@ -507,6 +507,40 @@ root, with the new templates and test files of this change in place. It must fai
 `temperature diagnostics one cold-junction request per poll`, because that driver
 issues no cold-junction request.
 
+## Temperature sensor and reapply cases
+
+`temperature-sensor` writes thermocouple type K to channel 0 of a network TC32, writes the
+sensor of that channel to disabled and then to thermocouple, and reads the type of every
+channel from the fixture. ULDAQ sets the type of an enabled channel to J, so a driver that
+does not send the saved type again fails `temperature sensor enabled channel holds the type
+written before`.
+
+`temperature-reapply-offline` and `temperature-reapply-cycle` load the asyn record of the
+port and `measCompTemperatureInReconnect.template` for the 32 channels, which the test IOC
+does only when `RECONNECT_REAPPLY` is set in its environment; the test script sets it for
+these two cases. `build_reconnect.pl` passes the path of `asynRecord.db` under the asyn
+directory to the IOC at build time. The offline case starts the IOC with the device off,
+sets the type records of the 32 channels to the states 0 to 7 in turn and the open
+detection records to Enable while the port is disconnected, requires the records to keep
+the values, switches the device on, and requires each channel to hold its type and bank 0
+the open detection at the first connection, with bank 32 and the channels 32 to 63
+unchanged. The cycle case writes the same records to a connected device, makes the device
+lose its configuration and reconnect, and requires the restored values and no type write
+after the reconnect that disagrees with the records. The cycle case also passes without
+the template, because the driver restores the saved values itself; it guards against a
+disagreement between the two. Each case takes about 6 seconds and runs in the namespace
+shell of the other cases. Enter it and create the addresses as in the first section of this
+file before the block, because its last line leaves that shell:
+
+```bash
+export TEMPLATE="$PWD/measCompApp/Db/measCompTemperatureIn.template"
+export IOC="$BUILD/reconnect-ioc"
+export DBD="$BUILD/reconnect.dbd"
+export RUNNER="$PWD/tests/test_reconnect.pl"
+timeout 120s perl "$RUNNER" --case temperature-reapply-offline "$IOC" "$DBD" "$TEMPLATE" "$BUILD/reapply-offline.log"
+exit
+```
+
 ## Exit loop
 
 The driver stops and joins each port's poller thread in an exit handler, so
@@ -614,6 +648,8 @@ driver defect.
 | `tin-run-failure` | Treat the data of a request that failed for another reason as per-channel results | `temperature array request failure fails every channel and keeps the port connected` in `temperature-array` |
 | `tin-tse-default` | Change the default of the `TSE` macro in the temperature template to -2 | `temperature array TSE macro defaults to 0` in `temperature-array` |
 | `tin-call-status` | Give every channel of a request the status of the call | `temperature array open channel reads -9999 and stays valid` in `temperature-array` |
+| `reapply-no-link` | Remove the link `LNK1` from the record `ConnectReapply` to the type record in the copy of `measCompTemperatureInReconnect.template` that lies in a copy of the whole directory `measCompApp/Db`, and run with `measCompTemperatureIn.template` of that directory copy as `TEMPLATE`, because the IOC reads the reapply template from the directory of `TEMPLATE` | `temperature reapply types of all 32 channels reach the device at the first connection` in `temperature-reapply-offline` |
+| `reapply-no-trigger` | Replace ` CP` by ` NPP` in the input link of the record `ConnectTrigger` in the copy of `measCompTemperatureInReconnect.template` that lies in a copy of the whole directory `measCompApp/Db`, and run with `measCompTemperatureIn.template` of that directory copy as `TEMPLATE`, because the IOC reads the reapply template from the directory of `TEMPLATE` | `temperature reapply types of all 32 channels reach the device at the first connection` in `temperature-reapply-offline` |
 | `no-cold-junction-read` | Skip the `readColdJunctions()` call in the poll loop | `temperature diagnostics one cold-junction request per poll` in `temperature-diagnostics` |
 | `no-bank-restore` | Do not keep the written rejection frequency and calibration table for the restore after a reconnect | `temperature diagnostics settings are written again after a reconnect that lost them` in `temperature-diagnostics` |
 | `swapped-dates` | Publish the factory date as the field date and the field date as the factory date | `temperature diagnostics factory date is the fixture factory date` in `temperature-diagnostics` |

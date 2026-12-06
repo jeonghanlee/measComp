@@ -48,7 +48,14 @@ successful write to any channel in a bank determines that bank's restored value.
 Temperature scale and filter remain in the driver's parameter cache.
 Writes attempted while disconnected are rejected, not queued for later replay.
 If the IOC starts offline, reapply its output configuration after connection;
-failed startup PINI writes are not automatically replayed. Waveform acquisition
+failed startup PINI writes are not automatically replayed. For the thermocouple type
+and open detection of a network TC32, `measCompTemperatureInReconnect.template`, loaded once
+for each channel with the asyn record of the port, processes the records `TCType` and
+`OpenTCDetect` again at every connection, so the values of those records reach the device
+after an IOC start with the device off; the records write the value they hold. The open
+detection belongs to a bank, so the channels of a bank must hold the same value. The macros and the
+load order are described in the header of the template and in the thermocouple settings paragraph of
+the user documentation. Waveform acquisition
 and generation are marked stopped; output commands are not automatically replayed.
 
 ## Analog enum initialization

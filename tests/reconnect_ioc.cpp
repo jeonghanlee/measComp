@@ -347,6 +347,26 @@ int main(int argc, char **argv)
         if (dbLoadRecords(bankTemplate.c_str(), "P=TEST:,R=Bank0,PORT=DAQ,ADDR=0")) return 6;
         if (dbLoadRecords(argv[4], "P=TEST:,R=D0,PORT=DAQ,ADDR=0,MASK=1")) return 6;
         if (secondPort && dbLoadRecords(argv[2], "P=TEST:,R=B0,PORT=DAQ2,ADDR=0,SCAN=I/O Intr,PREC=3")) return 6;
+#ifdef RECONNECT_ASYN_DB
+        // With RECONNECT_REAPPLY set, the asyn record of the port and the records that process the type and
+        // open detection records of all 32 channels again at a connection are loaded, after the temperature
+        // records of every channel.
+        if (std::getenv("RECONNECT_REAPPLY")) {
+            std::string reapplyTemplate = directory + "measCompTemperatureInReconnect.template";
+            if (dbLoadRecords(RECONNECT_ASYN_DB, "P=TEST:,R=asyn,PORT=DAQ,ADDR=0,IMAX=80,OMAX=80")) return 6;
+            for (int channel = 0; channel < 32; channel++) {
+                char macros[160];
+                if (channel != 0 && channel != 1 && channel != 2 && channel != 31) {
+                    std::snprintf(macros, sizeof(macros), "P=TEST:,R=T%d,PORT=DAQ,ADDR=%d,SCAN=I/O Intr,PREC=3",
+                        channel, channel);
+                    if (dbLoadRecords(argv[2], macros)) return 6;
+                }
+                std::snprintf(macros, sizeof(macros), "P=TEST:,R=T%d,PORT=DAQ,ADDR=%d,ASYNREC=TEST:asyn",
+                    channel, channel);
+                if (dbLoadRecords(reapplyTemplate.c_str(), macros)) return 6;
+            }
+        }
+#endif
     }
     if (iocInit()) return 7;
     asynUser *port = pasynManager->createAsynUser(0, 0);

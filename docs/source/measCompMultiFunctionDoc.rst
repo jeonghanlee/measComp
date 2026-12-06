@@ -861,6 +861,14 @@ USB TC-32, whose driver rejects these settings. measCompTemperatureCJC.template 
 each of the 32 thermocouple channels (R is Ti0 to Ti31), and measCompTemperatureBank.template is
 loaded once for the base bank (R is Bank0, address 0).
 
+**Thermocouple settings at a connection:** measCompTemperatureInReconnect.template processes the
+records TCType and OpenTCDetect of one channel again each time the port connects, so that the values of
+those records reach a TC-32 that was off when the IOC started or that lost its configuration. Load
+it once for each channel after measCompTemperatureIn.template, with the same P and R and with ASYNREC,
+the name of the asyn record of the port, which must be loaded before it from $(ASYN)/db/asynRecord.db
+with the same PORT. The records write the value they hold and do not read the driver. The open
+detection belongs to a bank of channels, so the channels of a bank must hold the same value.
+
 .. cssclass:: table-bordered table-striped table-hover
 .. list-table::
   :header-rows: 1

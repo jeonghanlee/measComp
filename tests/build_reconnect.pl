@@ -110,6 +110,7 @@ sub main {
         ['perl', "$binaries/registerRecordDeviceDriver.pl", '-o', $registrar,
          $dbd, 'review_registerRecordDeviceDriver'],
         ['g++', '-std=gnu++11', '-O0', '-g', '-Wno-write-strings',
+         "-DRECONNECT_ASYN_DB=\"$asyn/db/asynRecord.db\"",
          (map { "-I$_" } @includes), @sources, (map { "-L$_" } @libraries),
          (map { "-Wl,-rpath,$_" } @libraries), '-lasyn', '-ldbRecStd', '-ldbCore',
          '-lca', '-lCom', '-luldaq', '-lpthread', '-o', "$build/reconnect-ioc"]);
@@ -123,6 +124,7 @@ sub main {
         "$repository/measCompApp/Db/measCompTemperatureIn.template",
         "$repository/measCompApp/Db/measCompTemperatureCJC.template",
         "$repository/measCompApp/Db/measCompTemperatureBank.template",
+        "$repository/measCompApp/Db/measCompTemperatureInReconnect.template",
         "$repository/measCompApp/Db/measCompBinaryIn.template",
         "$repository/measCompApp/Db/measCompAnalogIn.template",
         "$repository/measCompApp/Db/measCompVoltageIn.template",

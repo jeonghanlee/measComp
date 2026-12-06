@@ -40,7 +40,7 @@ my %CASES = map { $_ => 1 } qw(reconnect digital-word digital-control digital-po
     mac-tc32-online mac-tc32-offline mac-two-ports mac-known-absent
     endpoint-same-ip endpoint-mixed endpoint-distinct-ip endpoint-default-port endpoint-alt-port
     endpoint-hostname endpoint-hostname-port endpoint-wrong-port silent-device read-error temperature-array
-    temperature-diagnostics temperature-sensor);
+    temperature-diagnostics temperature-sensor temperature-reapply-offline temperature-reapply-cycle);
 my $SENSOR_DISABLED = 1073741824;
 my $SENSOR_THERMOCOUPLE = 2;
 my $TC_TYPE_K = 2;
@@ -97,6 +97,8 @@ sub launch_ioc {
         open(STDOUT, '>&', $output_write) or POSIX::_exit(126);
         open(STDERR, '>&', $output_write) or POSIX::_exit(126);
         $SIG{INT} = $SIG{TERM} = $SIG{PIPE} = 'DEFAULT';
+        delete $ENV{RECONNECT_REAPPLY};
+        $ENV{RECONNECT_REAPPLY} = 1 if $run->{reapply};
         {
             no warnings 'exec';
             exec { $executable } $executable, $dbd, $template, $device_id, $binary_template, @extra;
@@ -1439,6 +1441,88 @@ sub exercise_sensor {
     return;
 }
 
+# The temperature-reapply cases check the thermocouple types and the open detection that a network TC32 holds
+# when the type and open detection records of the 32 channels are processed again at a connection by
+# measCompTemperatureInReconnect.template. Channel N holds the type of the record state N % 8.
+sub reapply_type {
+    my ($channel) = @_;
+    return $channel % 8;
+}
+
+sub reapply_done {
+    my ($device) = @_;
+    for my $channel (0 .. 31) {
+        return 0 if device_type($device, $channel) != reapply_type($channel) + 1;
+    }
+    return !(measurement($device, 0) & 1) ? 1 : 0;
+}
+
+sub reapply_put_records {
+    my ($run) = @_;
+    my @retained;
+    for my $channel (0 .. 31) {
+        my $type = command($run, "PUT TEST:T${channel}TCType " . reapply_type($channel));
+        my $detect = command($run, "PUT TEST:T${channel}OpenTCDetect 1");
+        push @retained, [$type, $detect];
+    }
+    return \@retained;
+}
+
+sub reapply_types {
+    my ($device) = @_;
+    return [map { device_type($device, $_) } 0 .. 63];
+}
+
+sub exercise_reapply_offline {
+    my ($run) = @_;
+    my $device = $run->{device};
+    read_prefix($run, 'READY');
+    check($run, 'temperature reapply IOC started with the device off', state($run)->{connected} == 0, undef);
+    my $retained = reapply_put_records($run);
+    my @lost = grep { $retained->[$_][0] !~ /\ARESULT -?\d+ (\d+)\z/ || $1 != reapply_type($_)
+        || $retained->[$_][1] !~ /\ARESULT -?\d+ 1\z/ } 0 .. 31;
+    check($run, 'temperature reapply records keep their value while the port is disconnected', !@lost, $retained);
+    $device->{measure} = "\x01\x01";
+    $device->{online} = 1;
+    wait_connected($run, 1);
+    my $reached = wait_condition($run, sub { reapply_done($device); }, 30);
+    my $types = reapply_types($device);
+    check($run, 'temperature reapply types of all 32 channels reach the device at the first connection', $reached,
+        {types => $types, measure => unpack('H*', $device->{measure})});
+    check($run, 'temperature reapply open detection of bank 0 reaches the device', !(measurement($device, 0) & 1),
+        unpack('H*', $device->{measure}));
+    check($run, 'temperature reapply leaves bank 32 and the channels 32 to 63 alone',
+        measurement($device, 1) == 1 && !grep({ $_ != 1 } @{$types}[32 .. 63]), {types => $types,
+        measure => unpack('H*', $device->{measure})});
+    return;
+}
+
+sub exercise_reapply_cycle {
+    my ($run) = @_;
+    my $device = $run->{device};
+    read_prefix($run, 'READY');
+    healthy($run, $device->{temperature});
+    reapply_put_records($run);
+    check($run, 'temperature reapply records written to the connected device',
+        wait_condition($run, sub { reapply_done($device); }, 30), reapply_types($device));
+    my $start = scalar @{$device->{traffic}};
+    reconnect_device($run, 1);
+    check($run, 'temperature reapply types and open detection restored after a power cycle',
+        wait_condition($run, sub { reapply_done($device); }, 30),
+        {types => reapply_types($device), measure => unpack('H*', $device->{measure})});
+    my @frames = grep { $_->{command} == 0x15 } @{$device->{traffic}}[$start .. $#{$device->{traffic}}];
+    my $disagreeing = 0;
+    for my $frame (@frames) {
+        my @bytes = unpack('C*', pack('H*', $frame->{payload}));
+        for my $channel (0 .. 31) {
+            $disagreeing++ if $bytes[$channel] != reapply_type($channel) + 1 && $bytes[$channel] != 1;
+        }
+    }
+    check($run, 'temperature reapply writes after a power cycle never disagree with the records',
+        @frames && !$disagreeing, {frames => scalar(@frames), disagreeing => $disagreeing});
+    return;
+}
+
 sub exercise_diagnostics {
     my ($run) = @_;
     my $device = $run->{device};
@@ -1890,6 +1974,11 @@ sub main {
             $run->{device} = TC32->new();
             $run->{device}{online} = 1;
         }
+        elsif ($case =~ /\Atemperature-reapply-/) {
+            $run->{device} = TC32->new();
+            $run->{device}{online} = 1 if $case eq 'temperature-reapply-cycle';
+            $run->{reapply} = 1;
+        }
         else { $run->{device} = ($run->{model} // '') eq 'e1608' ? E1608->new() : TC32->new(); }
         $run->{device}{online} = 1 if $case =~ /-online\z/;
         launch_ioc($run, $executable, $dbd, $template);
@@ -1902,6 +1991,8 @@ sub main {
         elsif ($case eq 'temperature-array') { exercise_array($run); }
         elsif ($case eq 'temperature-diagnostics') { exercise_diagnostics($run); }
         elsif ($case eq 'temperature-sensor') { exercise_sensor($run); }
+        elsif ($case eq 'temperature-reapply-offline') { exercise_reapply_offline($run); }
+        elsif ($case eq 'temperature-reapply-cycle') { exercise_reapply_cycle($run); }
         elsif ($case =~ /\Amac-/) { exercise_mac($run); }
         elsif ($run->{model}) { exercise_enums($run); }
         elsif ($case eq 'reconnect') { exercise($run); }
@@ -1949,7 +2040,7 @@ Print usage and exit successfully.
 
 =item --case NAME
 
-Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics or temperature-sensor. Each invocation creates a fresh IOC and its external fixtures.
+Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline or temperature-reapply-cycle. Each invocation creates a fresh IOC and its external fixtures.
 
 Enum cases compare all record enum states with public driver reads and model-specific expected values, write every supported selection through the record, and check RVAL, SDEF, asynchronous completion, alarm severity and public driver readback. They repeat two transport failures and reconnects. The init case holds the real IOC after record initialization, enables device responses, proves connection while interruptAccept is zero, and resumes IOC initialization.
 
@@ -1968,6 +2059,8 @@ The temperature-array case checks that a network TC32 is read with one request f
 The temperature-diagnostics case checks the cold-junction temperatures, the mains rejection frequency, the calibration table and the calibration dates of a network TC32. It counts the cold-junction requests of polls against the digital read of each poll and checks their channel mask, compares the cold-junction records of channels 0 and 31 with distinct fixture values and follows a change, sets the open detection and then the rejection frequency and the calibration table and checks that each changes only its own bit of the measurement byte, forces a connection error with the device configuration reset and requires the bits and the readbacks to come back, and compares the factory and field date strings with strings built from the fixture dates in the format ULDAQ returns, the local time formatted with %c. It checks the field date in three steps: it stays the 60 Hz date when the rejection frequency is set without a reconnect, it stays the 60 Hz date after a reconnect that lost the device configuration although 50 Hz is restored, and it becomes the 50 Hz date after a reconnect that kept the configuration. It writes 0 and 3 to each setting through the IOC and requires both writes to be rejected with the measurement byte and the readback unchanged and no configuration write on the wire. It also makes every cold-junction read fail with the bad-size fault kept armed and checks that only the cold-junction records go to error, that the failure is reported once, and that the records recover with one return-to-normal line. It requires the IOC to exit normally.
 
 The temperature-sensor case writes thermocouple type K to channel 0 of a network TC32, writes the sensor of that channel to disabled and then to thermocouple, and reads the type of every channel from the fixture. It requires type 0 while the channel is disabled, type K after the channel is enabled again, the type parameter of the driver to equal it, and the other 31 channels to keep type J. ULDAQ sets the type of an enabled channel to J, so a driver that does not send the saved type again leaves J on the channel.
+
+The temperature-reapply-offline case starts the IOC with a network TC32 off, sets the type and open detection records of the 32 channels while the port is disconnected, requires the records to keep their values, switches the device on and requires each channel to hold the type of its record and bank 0 the open detection of its records at the first connection, with bank 32 and the channels 32 to 63 unchanged. The temperature-reapply-cycle case writes the same records to a connected device, makes the device lose its configuration and reconnect, and requires the types and the open detection to be restored and no type write after the reconnect to disagree with the records. Both load the asyn record of the port and measCompTemperatureInReconnect.template for the 32 channels, which the test IOC does only when the case asks for it.
 
 =back
 
