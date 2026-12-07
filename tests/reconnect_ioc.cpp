@@ -91,14 +91,16 @@ static int writeDigital(const char *parameter, unsigned int value, unsigned int 
     return pasynUInt32DigitalSyncIO->writeOnce("DAQ", 1, value, mask, 2.0, parameter);
 }
 
-// Loads the records of the 8 channels of an E-TC: the temperature records and, with RECONNECT_REAPPLY set,
-// the asyn record of the port and the records that process the type and open detection records of every
-// channel again at a connection.
+// Loads the records of an E-TC: the temperature records of the 8 channels, the calibration table and
+// calibration dates of the unit and, with RECONNECT_REAPPLY set, the asyn record of the port and the
+// records that process the type and open detection records of every channel again at a connection.
 static int loadEtc(const char *inputTemplate)
 {
     std::string directory(inputTemplate);
     directory = directory.substr(0, directory.find_last_of('/') + 1);
     char macros[160];
+    std::string calibrationTemplate = directory + "measCompTemperatureCalibration.template";
+    if (dbLoadRecords(calibrationTemplate.c_str(), "P=TEST:,R=Unit,PORT=DAQ,ADDR=0")) return 6;
 #ifdef RECONNECT_ASYN_DB
     bool reapply = std::getenv("RECONNECT_REAPPLY") != 0;
     if (reapply && dbLoadRecords(RECONNECT_ASYN_DB, "P=TEST:,R=asyn,PORT=DAQ,ADDR=0,IMAX=80,OMAX=80")) return 6;

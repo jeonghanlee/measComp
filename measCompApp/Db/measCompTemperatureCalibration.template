@@ -1,0 +1,32 @@
+# Calibration table and calibration dates of an E-TC, which has one table for the whole unit and no mains
+# rejection frequency. Load this template with the macros P, R (the record name, for example Unit), PORT
+# and ADDR (0). The states of the table setting carry the values of the ULDAQ enumerators, 1 and 2.
+# The setting has no PINI, so an IOC start does not write it to the device. The driver restores the
+# last value written after a reconnect and publishes the value the device reports after each connection.
+# Writing the Factory state through ULDAQ 1.2.2 also clears the open detection bit of the measurement
+# byte instead of the calibration bit, so the table stays at Field and open detection is switched on.
+record(mbbo,"$(P)$(R)CalTable")
+{
+    field(DTYP, "asynInt32")
+    field(OUT,  "@asyn($(PORT),$(ADDR))CAL_TABLE_TYPE")
+    field(ZRVL, "1")
+    field(ZRST, "Factory")
+    field(ONVL, "2")
+    field(ONST, "Field")
+}
+
+record(stringin,"$(P)$(R)CalDateFactory")
+{
+    field(SCAN, "I/O Intr")
+    field(PINI, "YES")
+    field(DTYP, "asynOctetRead")
+    field(INP,  "@asyn($(PORT),$(ADDR))CAL_DATE_FACTORY")
+}
+
+record(stringin,"$(P)$(R)CalDateField")
+{
+    field(SCAN, "I/O Intr")
+    field(PINI, "YES")
+    field(DTYP, "asynOctetRead")
+    field(INP,  "@asyn($(PORT),$(ADDR))CAL_DATE_FIELD")
+}

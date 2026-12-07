@@ -1518,24 +1518,27 @@ int MultiFunction::restoreTemperatureConfig()
   return 0;
 }
 
-// Publishes what the network TC32 reports after a connection, once the settings written before the
-// connection have been restored: the rejection frequency and the calibration table of each channel
-// bank, and the factory and field calibration dates as ULDAQ returns them. ULDAQ picks the field date of
-// the base bank at the connection from the rejection frequency the device reports then and keeps it until
-// the next connection, so the published field date can lag a setting that was restored afterwards.
+// Publishes what a network TC32 or an E-TC reports after a connection, once the settings written before
+// the connection have been restored: the rejection frequency of each channel bank of a TC32, the
+// calibration table of each channel bank (the one table of an E-TC), and the factory and field
+// calibration dates as ULDAQ returns them. ULDAQ picks the field date of the base bank of a TC32 at the
+// connection from the rejection frequency the device reports then and keeps it until the next
+// connection, so the published field date can lag a setting that was restored afterwards.
 int MultiFunction::readTemperatureBankInfo()
 {
   int status = 0;
   #ifdef linux
-  if (boardType_ != ETH_TC32) return 0;
+  if (boardType_ != ETH_TC32 && boardType_ != E_TC) return 0;
   static const char *functionName = "readTemperatureBankInfo";
-  int banks = (numTemperatureIn_ > 32) ? 2 : 1;
+  int banks = (boardType_ == ETH_TC32 && numTemperatureIn_ > 32) ? 2 : 1;
   for (int bank=0; bank<banks && !status; bank++) {
     int addr = bank ? 32 : 0;
     long long value = 0;
-    status = ulAIGetConfig(daqDeviceHandle_, AI_CFG_REJECT_FREQ_TYPE, bank, &value);
-    if (status) break;
-    setIntegerParam(addr, rejectFrequency_, (int)value);
+    if (boardType_ == ETH_TC32) {
+      status = ulAIGetConfig(daqDeviceHandle_, AI_CFG_REJECT_FREQ_TYPE, bank, &value);
+      if (status) break;
+      setIntegerParam(addr, rejectFrequency_, (int)value);
+    }
     status = ulAIGetConfig(daqDeviceHandle_, AI_CFG_CAL_TABLE_TYPE, bank, &value);
     if (status) break;
     setIntegerParam(addr, calTableType_, (int)value);
@@ -1760,15 +1763,15 @@ int MultiFunction::readColdJunctions(int *pInputStatus)
   return 0;
 }
 
-// Reads the thermocouple channels of a network TC32 with one ulTInArray() call for each run of
+// Reads the thermocouple channels of a network TC32 or an E-TC with one ulTInArray() call for each run of
 // consecutive thermocouple channels that share a temperature scale, so a poll costs one request when
 // every channel has the same scale.  ULDAQ fills the data of a call that reports an open thermocouple
 // or a common-mode error before it returns that status for the whole range, so the result of each
-// channel comes from its data value: -7777 is a common-mode error, -9999 an open thermocouple, which
-// is a valid reading of -9999, and any other value, -11111 for a disabled channel included, is a
-// reading.  Any other status fails every channel of the run.  The acquisition time of the poll is
-// updated once after the reads.  The return value is the status of the last channel, as in the
-// per-channel loop, and *pInputStatus is set to the status of the last failing channel.
+// channel comes from its data value: -7777 is a common-mode error, which only the TC32 reports, -9999
+// an open thermocouple, which is a valid reading of -9999, and any other value, -11111 for a disabled
+// channel included, is a reading.  Any other status fails every channel of the run.  The acquisition
+// time of the poll is updated once after the reads.  The return value is the status of the last channel,
+// as in the per-channel loop, and *pInputStatus is set to the status of the last failing channel.
 int MultiFunction::readTemperatureRuns(int *pInputStatus)
 {
   static const char *functionName = "pollerThread";
@@ -2458,7 +2461,7 @@ asynStatus MultiFunction::writeInt32(asynUser *pasynUser, epicsInt32 value)
 
   this->getAddress(pasynUser, &addr);
   // Thermocouple readback retains the last confirmed setting on write failure, and so do the rejection
-  // frequency and the calibration table of a network TC32.
+  // frequency of a network TC32 and the calibration table of a network TC32 or an E-TC.
   if (function != thermocoupleType_ && function != rejectFrequency_ && function != calTableType_)
     setIntegerParam(addr, function, value);
 
@@ -2786,7 +2789,8 @@ int MultiFunction::setOpenThermocoupleDetect(int addr, int value)
 }
 
 // Writes the mains rejection frequency or the calibration table of the channel bank that holds the
-// channel addr, for a network TC32 only. The value must be one of the two ULDAQ enumerators, which start
+// channel addr, for a network TC32, and the calibration table of an E-TC, which has one table for the
+// whole unit and no rejection frequency. The value must be one of the two ULDAQ enumerators, which start
 // at 1; it is checked here because ulAISetConfig() casts the value without a range check and the device
 // would treat every other value as 60 Hz or the factory table.
 int MultiFunction::setBankConfig(int addr, int function, int value)
@@ -2794,11 +2798,12 @@ int MultiFunction::setBankConfig(int addr, int function, int value)
   static const char *functionName = "setBankConfig";
   int status = 0;
   #ifdef linux
-  if (boardType_ != ETH_TC32) {
-    reportError(-1, functionName, "This setting needs a network TC32");
+  bool rejection = (function == rejectFrequency_);
+  if (boardType_ != ETH_TC32 && (rejection || boardType_ != E_TC)) {
+    reportError(-1, functionName, rejection ? "The rejection frequency needs a network TC32"
+                                            : "The calibration table needs a network TC32 or an E-TC");
     return -1;
   }
-  bool rejection = (function == rejectFrequency_);
   if (rejection ? (value != AI_RFT_60HZ && value != AI_RFT_50HZ) : (value != AI_CTT_FACTORY && value != AI_CTT_FIELD)) {
     reportError(-1, functionName, rejection ? "The rejection frequency must be 1 (60 Hz) or 2 (50 Hz)"
                                             : "The calibration table must be 1 (factory) or 2 (field)");
@@ -3435,15 +3440,18 @@ void MultiFunction::pollerThread()
         }
       } // for numAnalogIn_
 
-      // A network TC32 reads its channels with ulTInArray(); the other boards read one channel at a time.
+      // A network TC32 and an E-TC read their channels with ulTInArray(); a network TC32 also reads its
+      // cold junctions. The other boards read one channel at a time.
       #ifdef linux
-      if (boardType_ == ETH_TC32) {
+      if (boardType_ == ETH_TC32 || boardType_ == E_TC) {
         status = readTemperatureRuns(&inputStatus);
         if (isConnectionError(status)) goto error;
-        int coldJunctionResult = readColdJunctions(&inputStatus);
-        if (isConnectionError(coldJunctionResult)) {
-          status = coldJunctionResult;
-          goto error;
+        if (boardType_ == ETH_TC32) {
+          int coldJunctionResult = readColdJunctions(&inputStatus);
+          if (isConnectionError(coldJunctionResult)) {
+            status = coldJunctionResult;
+            goto error;
+          }
         }
       } else
       #endif

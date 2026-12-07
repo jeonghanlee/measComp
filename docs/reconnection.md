@@ -195,13 +195,13 @@ not remove the blocking. These limits remain and need changes in ULDAQ:
 
 ## Thermocouple reads and acquisition time
 
-A network TC32 is read with one `ulTInArray()` request for each run of
+A network TC32 and an E-TC are read with one `ulTInArray()` request for each run of
 consecutive channels that share a temperature scale, so a poll issues one
 temperature request when every channel has the same scale and one more for
-each change of scale between neighbouring channels. The E-TC and the USB
+each change of scale between neighbouring channels. The USB
 boards still read one channel per request. The result of each channel comes
 from its value: -9999 is an open thermocouple and a valid reading, -11111 is a
-disabled channel and also a valid reading, and -7777 is a common-mode error
+disabled channel and also a valid reading, and -7777, which only a TC32 reports, is a common-mode error
 that makes only that channel INVALID with its last value and is reported as
 described below. Any other error of a request fails every channel of the
 request, and a connection error disconnects the port.
@@ -234,9 +234,11 @@ USB TC-32 too and its driver rejects these settings. The file
 
 Remove the `#` for a TC32 reached over Ethernet; the records are in place when
 `caget <prefix>Ti0ColdJunction` returns a temperature. Leave the line commented
-out for a USB TC-32: its driver reads no cold-junction values and rejects a
-write to the two setting records with the message "This setting needs a network
-TC32".
+out for a USB TC-32: its driver reads no cold-junction values, rejects a
+write to the rejection frequency record with the message "The rejection
+frequency needs a network TC32" and rejects a write to the calibration table
+record with the message "The calibration table needs a network TC32 or an
+E-TC".
 
 - **Cold-junction temperatures.** The record `<channel>ColdJunction`
   (`measCompTemperatureCJC.template`, for example `Ti0ColdJunction`) shows the
@@ -279,6 +281,26 @@ TC32".
   device configuration it is the 60 Hz date although the driver then restores 50
   Hz. The factory and field date of a unit can be equal; the real TC32 used for
   the verification reports the same date for both.
+
+## E-TC calibration table and dates
+
+An E-TC has one calibration table and one pair of calibration dates for the
+whole unit and no rejection frequency. `ETC.substitutions` loads
+`measCompTemperatureCalibration.template` with the record name `Unit`:
+`UnitCalTable` (states Factory and Field, which carry the ULDAQ values 1 and 2),
+`UnitCalDateFactory` and `UnitCalDateField`. The dates are shown as for a TC32.
+The driver publishes what the unit reports after each connection, after it
+has written back the table written before the connection, so a unit that
+lost its configuration in a power-off holds the same table again. A write of the
+asyn parameter `REJECT_FREQUENCY` to an E-TC, which has no record for it, is
+refused with the message "The rejection frequency needs a network TC32".
+
+The factory branch of `AiETc::setCfg_CalTableType` in ULDAQ 1.2.2 clears the
+open detection bit of the measurement byte instead of the calibration bit, so
+writing the Factory state to an E-TC leaves the field table selected and
+enables the open detection. The test `etc-calibration` records that result; use
+the Field state only until ULDAQ is corrected. The cold-junction temperatures of
+an E-TC are not published.
 
 ## Persistent thermocouple read errors
 

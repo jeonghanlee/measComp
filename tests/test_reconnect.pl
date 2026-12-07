@@ -42,7 +42,7 @@ my %CASES = map { $_ => 1 } qw(reconnect digital-word digital-control digital-po
     endpoint-same-ip endpoint-mixed endpoint-distinct-ip endpoint-default-port endpoint-alt-port
     endpoint-hostname endpoint-hostname-port endpoint-wrong-port silent-device read-error temperature-array
     temperature-diagnostics temperature-sensor temperature-reapply-offline temperature-reapply-cycle
-    etc-connect etc-sensor etc-reapply-offline);
+    etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle);
 my $SENSOR_DISABLED = 1073741824;
 my $SENSOR_THERMOCOUPLE = 2;
 my $TC_TYPE_K = 2;
@@ -1561,8 +1561,20 @@ sub exercise_etc_connect {
     my @records = map { wait_record($run, "TEST:T$_", 22.5) } 0 .. $ETC_CHANNELS - 1;
     check($run, 'E-TC temperature records of all 8 channels show the fixture value',
         !grep({ abs($_->{value} - 22.5) >= 0.001 || $_->{severity} != 0 || $_->{undefined} } @records), \@records);
-    check($run, 'E-TC channels are read one request each',
-        etc_request_masks($device) eq '01,02,04,08,10,20,40,80', etc_request_masks($device));
+    check($run, 'E-TC channels are read with one request',
+        etc_request_masks($device) eq 'ff', etc_request_masks($device));
+    # An open and a disabled channel in one request are told apart and leave the other channels alone.
+    $device->set_open(0);
+    $device->set_disabled(1);
+    my ($open, $disabled) = (wait_record($run, 'TEST:T0', -9999), wait_record($run, 'TEST:T1', -11111));
+    my $other = record_values($run, 'TEST:T2');
+    check($run, 'E-TC open channel reads -9999 and stays valid', $open->{value} == -9999
+        && $open->{severity} == 0 && $open->{undefined} == 0, $open);
+    check($run, 'E-TC disabled channel reads -11111', $disabled->{value} == -11111
+        && $disabled->{severity} == 0, $disabled);
+    check($run, 'E-TC other channels keep their value beside an open and a disabled channel',
+        abs($other->{value} - 22.5) < 0.001 && $other->{severity} == 0, $other);
+    $device->clear_channel_values(0, 1);
     check($run, 'E-TC fixture commands supported', !@{$device->{errors}}, $device->{errors});
     print {$run->{input}} "QUIT\n" or die "IOC input write: $!\n";
     wait_exit($run, $EXIT_TIMEOUT) or die "IOC exit deadline exceeded\n";
@@ -1622,6 +1634,85 @@ sub exercise_etc_reapply_offline {
         {types => unpack('H*', $device->{types}), measure => unpack('H*', $device->{measure})});
     check($run, 'E-TC reapply open detection of the unit is enabled', !(measurement($device, 0) & 1),
         unpack('H*', $device->{measure}));
+    check($run, 'E-TC fixture commands supported', !@{$device->{errors}}, $device->{errors});
+    return;
+}
+
+# The measurement byte of an E-TC holds the open detection in bit 0, set when the detection is disabled, and
+# the calibration table in bit 1, set for the field table. The unit has one table and one pair of dates.
+my $ETC_OPEN_DETECT_BIT = 1;
+my $ETC_CAL_BIT = 2;
+
+# The calibration case reads the table and the dates at the first connection, writes the field table through
+# the record of the unit beside a disabled open detection and requires the write to change the calibration bit
+# only. It then writes the factory table and requires the result that the ULDAQ source gives for it: the
+# factory branch of AiETc::setCfg_CalTableType clears the open detection bit instead of the calibration bit,
+# so the check on that result fails once ULDAQ is corrected.
+sub exercise_etc_calibration {
+    my ($run) = @_;
+    my $device = $run->{device};
+    read_prefix($run, 'READY');
+    etc_healthy($run, 22.5);
+    my ($factory_text, $field_text) = (date_text($device->{factory_date}), date_text($device->{field_date}));
+    check($run, 'E-TC factory date is the fixture factory date',
+        wait_string($run, 'TEST:UnitCalDateFactory', $factory_text) eq $factory_text, $factory_text);
+    check($run, 'E-TC field date is the fixture field date',
+        wait_string($run, 'TEST:UnitCalDateField', $field_text) eq $field_text, $field_text);
+    my $table = setting_value($run, 'CAL_TABLE_TYPE');
+    check($run, 'E-TC calibration table read at the first connection is the factory table',
+        $table->{status} == 0 && $table->{value} == 1, $table);
+    $device->{measure} = chr($ETC_OPEN_DETECT_BIT);
+    check($run, 'E-TC field table written from its record sets the calibration bit and keeps the open detection',
+        put_ok($run, 'TEST:UnitCalTable', 1)
+        && wait_condition($run, sub { measurement($device) & $ETC_CAL_BIT; }) && measurement($device) == ($ETC_OPEN_DETECT_BIT | $ETC_CAL_BIT),
+        unpack('H*', $device->{measure}));
+    $table = setting_value($run, 'CAL_TABLE_TYPE');
+    check($run, 'E-TC calibration table readback follows the field table', $table->{status} == 0 && $table->{value} == 2, $table);
+    my $writes = scalar grep({ $_->{command} == 0x17 } @{$device->{traffic}});
+    check($run, 'E-TC factory table written from its record reaches the unit',
+        put_ok($run, 'TEST:UnitCalTable', 0)
+        && wait_condition($run, sub { scalar(grep({ $_->{command} == 0x17 } @{$device->{traffic}})) > $writes; }),
+        {before => $writes, after => scalar(grep({ $_->{command} == 0x17 } @{$device->{traffic}}))});
+    check($run, 'known ULDAQ defect: the factory table write of an E-TC leaves the calibration bit set and clears the open detection bit',
+        measurement($device) == $ETC_CAL_BIT, unpack('H*', $device->{measure}));
+    check($run, 'E-TC fixture commands supported', !@{$device->{errors}}, $device->{errors});
+    return;
+}
+
+# The calibration cycle case starts with the unit off, writes the field table once connected, lets the unit
+# lose its configuration and change its dates in a reconnection, and requires the table to be written back and
+# the dates to be read again.
+sub exercise_etc_calibration_cycle {
+    my ($run) = @_;
+    my $device = $run->{device};
+    read_prefix($run, 'READY');
+    check($run, 'E-TC calibration IOC started with the unit off', state($run)->{connected} == 0, undef);
+    $device->{online} = 1;
+    wait_connected($run, 1);
+    my ($factory_text, $field_text) = (date_text($device->{factory_date}), date_text($device->{field_date}));
+    check($run, 'E-TC dates at the first connection are the fixture dates',
+        wait_string($run, 'TEST:UnitCalDateFactory', $factory_text) eq $factory_text
+        && wait_string($run, 'TEST:UnitCalDateField', $field_text) eq $field_text, {factory => $factory_text, field => $field_text});
+    check($run, 'E-TC field table written before the reconnection',
+        put_ok($run, 'TEST:UnitCalTable', 1) && wait_condition($run, sub { measurement($device) & $ETC_CAL_BIT; }),
+        unpack('H*', $device->{measure}));
+    $device->{factory_date} = [22, 5, 6, 7, 8, 9];
+    $device->{field_date} = [25, 1, 2, 3, 4, 5];
+    $device->{fault} = [0x10, 'eof'];
+    wait_for($run, sub { my ($state) = @_; return $state->{connected} == 0; });
+    $device->{types} = chr(1) x $ETC_CHANNELS;
+    $device->{measure} = "\0";
+    $device->{online} = 1;
+    wait_connected($run, 1);
+    check($run, 'E-TC calibration table is written back after the reconnection',
+        wait_condition($run, sub { measurement($device) & $ETC_CAL_BIT; }, 30), unpack('H*', $device->{measure}));
+    my $table = setting_value($run, 'CAL_TABLE_TYPE');
+    check($run, 'E-TC calibration table readback is the field table after the reconnection',
+        $table->{status} == 0 && $table->{value} == 2, $table);
+    ($factory_text, $field_text) = (date_text($device->{factory_date}), date_text($device->{field_date}));
+    check($run, 'E-TC dates are read again after the reconnection',
+        wait_string($run, 'TEST:UnitCalDateFactory', $factory_text) eq $factory_text
+        && wait_string($run, 'TEST:UnitCalDateField', $field_text) eq $field_text, {factory => $factory_text, field => $field_text});
     check($run, 'E-TC fixture commands supported', !@{$device->{errors}}, $device->{errors});
     return;
 }
@@ -2079,7 +2170,8 @@ sub main {
         }
         elsif ($case =~ /\Aetc-/) {
             $run->{device} = ETC->new();
-            $run->{device}{online} = 1 unless $case eq q(etc-reapply-offline) || $case eq q(etc-connect);
+            $run->{device}{online} = 1 unless $case eq q(etc-reapply-offline) || $case eq q(etc-connect)
+                || $case eq q(etc-calibration-cycle);
             $run->{etc} = 1;
             $run->{reapply} = 1 if $case eq q(etc-reapply-offline);
         }
@@ -2105,6 +2197,8 @@ sub main {
         elsif ($case eq q(etc-connect)) { exercise_etc_connect($run); }
         elsif ($case eq q(etc-sensor)) { exercise_etc_sensor($run); }
         elsif ($case eq q(etc-reapply-offline)) { exercise_etc_reapply_offline($run); }
+        elsif ($case eq q(etc-calibration)) { exercise_etc_calibration($run); }
+        elsif ($case eq q(etc-calibration-cycle)) { exercise_etc_calibration_cycle($run); }
         elsif ($case =~ /\Amac-/) { exercise_mac($run); }
         elsif ($run->{model}) { exercise_enums($run); }
         elsif ($case eq 'reconnect') { exercise($run); }
@@ -2152,7 +2246,7 @@ Print usage and exit successfully.
 
 =item --case NAME
 
-Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, etc-connect, etc-sensor or etc-reapply-offline. Each invocation creates a fresh IOC and its external fixtures.
+Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, etc-connect, etc-sensor, etc-reapply-offline, etc-calibration or etc-calibration-cycle. Each invocation creates a fresh IOC and its external fixtures.
 
 Enum cases compare all record enum states with public driver reads and model-specific expected values, write every supported selection through the record, and check RVAL, SDEF, asynchronous completion, alarm severity and public driver readback. They repeat two transport failures and reconnects. The init case holds the real IOC after record initialization, enables device responses, proves connection while interruptAccept is zero, and resumes IOC initialization.
 
@@ -2174,7 +2268,7 @@ The temperature-sensor case writes thermocouple type K to channel 0 of a network
 
 The temperature-reapply-offline case starts the IOC with a network TC32 off, sets the type and open detection records of the 32 channels while the port is disconnected, requires the records to keep their values, switches the device on and requires each channel to hold the type of its record and bank 0 the open detection of its records at the first connection, with bank 32 and the channels 32 to 63 unchanged. The temperature-reapply-cycle case writes the same records to a connected device, makes the device lose its configuration and reconnect, and requires the types and the open detection to be restored and no type write after the reconnect to disagree with the records. Both load the asyn record of the port and measCompTemperatureInReconnect.template for the 32 channels, which the test IOC does only when the case asks for it.
 
-The etc-connect, etc-sensor and etc-reapply-offline cases run the same IOC against the ETC fixture, an E-TC with 8 thermocouple channels. The test IOC loads the temperature records of the 8 channels when RECONNECT_ETC is set in its environment, which the test script does for these cases. etc-connect starts with the unit off, switches it on, and requires the 8 temperature records to show the fixture value with severity 0, one temperature request for each channel and no unsupported fixture command. etc-sensor does for channel 0 of the E-TC what temperature-sensor does for a TC32 and requires the other 7 channels to keep type J. etc-reapply-offline does for the 8 channels what temperature-reapply-offline does for 32: it loads measCompTemperatureInReconnect.template and requires the types and the open detection of the unit at the first connection.
+The etc-connect, etc-sensor and etc-reapply-offline cases run the same IOC against the ETC fixture, an E-TC with 8 thermocouple channels. The test IOC loads the temperature records of the 8 channels when RECONNECT_ETC is set in its environment, which the test script does for these cases. etc-connect starts with the unit off, switches it on, and requires the 8 temperature records to show the fixture value with severity 0, one temperature request that covers all 8 channels, an open channel that reads -9999 and stays valid beside a disabled channel that reads -11111 with the other channels unchanged, and no unsupported fixture command. etc-sensor does for channel 0 of the E-TC what temperature-sensor does for a TC32 and requires the other 7 channels to keep type J. etc-reapply-offline does for the 8 channels what temperature-reapply-offline does for 32: it loads measCompTemperatureInReconnect.template and requires the types and the open detection of the unit at the first connection. The test IOC also loads measCompTemperatureCalibration.template with the record name Unit for the E-TC cases. etc-calibration reads the calibration table and both dates at the first connection, writes the Field state through the record beside a disabled open detection and requires the calibration bit to be set with the open detection bit unchanged, then writes the Factory state and requires the result that the ULDAQ source gives (the calibration bit stays set and the open detection bit is cleared), which fails once ULDAQ is corrected. etc-calibration-cycle starts with the unit off, writes the Field state, lets the unit lose its configuration and change both dates in a reconnection, and requires the table to be written back and the dates to be read again.
 
 =back
 

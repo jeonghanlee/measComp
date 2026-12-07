@@ -80,3 +80,11 @@ pattern
 {Ti7,     6,  "1 second",    2}
 {Ti8,     7,  "1 second",    2}
 }
+
+# Calibration table and calibration dates of the unit
+file "$(MEASCOMP)/db/measCompTemperatureCalibration.template"
+{
+pattern
+{     R, ADDR}
+{Unit,    0}
+}
