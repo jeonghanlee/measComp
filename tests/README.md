@@ -542,6 +542,29 @@ timeout 120s perl "$RUNNER" --case temperature-reapply-offline "$IOC" "$DBD" "$T
 exit
 ```
 
+## Cold-start cases
+
+The records with `PINI=YES` are processed once at the start of the IOC, before a device that was off has connected. The four `temperature-cold-start` cases read, after the first connection and again after 30 seconds without a restart, the Scale and Filter records of channels 0 and 31, the type and open detection records of channel 0, `Bank0CalTable`, `ModelNumber`, `PollSleepMS`, and the text records `ModelName` and `FirmwareVersion`. The first reading is recorded and not judged. A case fails when, at the second reading, a numeric record has severity other than 0 or an undefined value, or a text record is empty. The test IOC loads `measCompDevice.template` with the port as shipped when `RECONNECT_DEVICE` is set in its environment, which the test script does for these cases.
+
+| Case | Device at the IOC start | Reconnect records | Records written before the connection |
+| --- | --- | --- | --- |
+| `temperature-cold-start` | off | not loaded | none |
+| `temperature-cold-start-reapply` | off | loaded | none |
+| `temperature-cold-start-values` | off | loaded | Scale, Filter, type, open detection and `PollSleepMS` |
+| `temperature-cold-start-online` | on | loaded | none |
+
+The `-online` case is the reference: a record that is filled there and not in the others is not processed again at the connection. A record that is not filled in the `-online` case either is not given the value the device holds by a start with the device on. The fixture has no autosave, so the `-values` case stands for the value that an autosave restore or a client gives a record. Each case prints one JSON line per check on standard output: the verdict, and for the readings the severity, the undefined state and the value or text of every record, with the list `unfilled` in the second reading. The log file given to the runner holds the output of the IOC and not the verdict. The cases need the same build and namespace shell as the cases above. Enter it and create the addresses as in the first section of this file before the block, because its last line leaves that shell:
+
+```bash
+export TEMPLATE="$PWD/measCompApp/Db/measCompTemperatureIn.template"
+export IOC="$BUILD/reconnect-ioc"
+export DBD="$BUILD/reconnect.dbd"
+export RUNNER="$PWD/tests/test_reconnect.pl"
+timeout 150s perl "$RUNNER" --case temperature-cold-start "$IOC" "$DBD" "$TEMPLATE" "$BUILD/cold-start.log"
+timeout 150s perl "$RUNNER" --case temperature-cold-start-values "$IOC" "$DBD" "$TEMPLATE" "$BUILD/cold-start-values.log"
+exit
+```
+
 ## E-TC cases
 
 `etc-connect`, `etc-sensor` and `etc-reapply-offline` run the IOC against `ETC.pm`, an E-TC with 8 thermocouple channels, one measurement byte for the whole unit and no EXP-32. The test IOC loads the temperature records of channels 0 to 7 when `RECONNECT_ETC` is set in its environment, and with `RECONNECT_REAPPLY` also the asyn record and `measCompTemperatureInReconnect.template` for the 8 channels; the test script sets `RECONNECT_ETC` for the cases `etc-connect`, `etc-sensor`, `etc-reapply-offline`, `etc-calibration` and `etc-calibration-cycle`, and `RECONNECT_REAPPLY` for `etc-reapply-offline` only. `etc-connect` starts the IOC with the unit off, switches it on and requires the 8 records to show 22.5 with severity 0, one temperature request that covers all 8 channels (mask `ff`), an open channel that reads -9999 and stays valid beside a disabled channel that reads -11111 with the other channels unchanged, no unsupported fixture command and a normal IOC exit. `etc-sensor` follows `temperature-sensor` on channel 0 and requires the other 7 channels to keep type J. `etc-reapply-offline` follows `temperature-reapply-offline` and requires the types 1 to 8 and the open detection of the unit at the first connection. The fixture answers from the ULDAQ source, so the cases show what the driver and the template send to an E-TC, not how a real E-TC answers. Enter the namespace shell and create the addresses as in the first section of this file before the block, because its last line leaves that shell:

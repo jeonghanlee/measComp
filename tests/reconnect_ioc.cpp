@@ -378,6 +378,12 @@ int main(int argc, char **argv)
         if (dbLoadRecords(cjcTemplate.c_str(), "P=TEST:,R=T31,PORT=DAQ,ADDR=31,PREC=3")) return 6;
         if (dbLoadRecords(bankTemplate.c_str(), "P=TEST:,R=Bank0,PORT=DAQ,ADDR=0")) return 6;
         if (dbLoadRecords(argv[4], "P=TEST:,R=D0,PORT=DAQ,ADDR=0,MASK=1")) return 6;
+        // With RECONNECT_DEVICE set, the device records of the port (model, firmware, versions and poll
+        // settings) are loaded as shipped, with the PINI processing that runs once at the start of the IOC.
+        if (std::getenv("RECONNECT_DEVICE")) {
+            std::string deviceTemplate = directory + "measCompDevice.template";
+            if (dbLoadRecords(deviceTemplate.c_str(), "P=TEST:,PORT=DAQ")) return 6;
+        }
         if (secondPort && dbLoadRecords(argv[2], "P=TEST:,R=B0,PORT=DAQ2,ADDR=0,SCAN=I/O Intr,PREC=3")) return 6;
 #ifdef RECONNECT_ASYN_DB
         // With RECONNECT_REAPPLY set, the asyn record of the port and the records that process the type and

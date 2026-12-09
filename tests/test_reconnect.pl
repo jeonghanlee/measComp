@@ -42,7 +42,8 @@ my %CASES = map { $_ => 1 } qw(reconnect digital-word digital-control digital-po
     endpoint-same-ip endpoint-mixed endpoint-distinct-ip endpoint-default-port endpoint-alt-port
     endpoint-hostname endpoint-hostname-port endpoint-wrong-port silent-device read-error temperature-array
     temperature-diagnostics temperature-sensor temperature-reapply-offline temperature-reapply-cycle
-    etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle);
+    temperature-cold-start temperature-cold-start-reapply temperature-cold-start-online
+    temperature-cold-start-values etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle);
 my $SENSOR_DISABLED = 1073741824;
 my $SENSOR_THERMOCOUPLE = 2;
 my $TC_TYPE_K = 2;
@@ -101,6 +102,8 @@ sub launch_ioc {
         $SIG{INT} = $SIG{TERM} = $SIG{PIPE} = 'DEFAULT';
         delete $ENV{RECONNECT_REAPPLY};
         $ENV{RECONNECT_REAPPLY} = 1 if $run->{reapply};
+        delete $ENV{RECONNECT_DEVICE};
+        $ENV{RECONNECT_DEVICE} = 1 if $run->{device_records};
         delete $ENV{RECONNECT_ETC};
         $ENV{RECONNECT_ETC} = 1 if $run->{etc};
         {
@@ -1527,6 +1530,61 @@ sub exercise_reapply_cycle {
     return;
 }
 
+# The cold-start cases check the records that are processed once at the start of the IOC: the scale and filter
+# of channels 0 and 31, the type and open detection of channel 0, the calibration table of bank 0 and the
+# device records. After the first connection, and again after the settle time, every record must hold a
+# defined value without alarm and the text records must not be empty, as after an IOC start with the device on.
+# temperature-cold-start starts with the device off and without the reconnect records, the -reapply case with
+# the device off and the reconnect records, the -values case the same after the records of channels 0 and 31
+# and the poll sleep were written while the port was disconnected (the value an autosave restore or a client
+# gives them), and the -online case with the device on and the reconnect records.
+my $COLD_START_SETTLE = 30;
+my @COLD_START_RECORDS = qw(TEST:T0Scale TEST:T0Filter TEST:T31Scale TEST:T31Filter TEST:T0TCType
+    TEST:T0OpenTCDetect TEST:Bank0CalTable TEST:ModelNumber TEST:PollSleepMS);
+my @COLD_START_TEXT_RECORDS = qw(TEST:ModelName TEST:FirmwareVersion);
+
+sub cold_start_snapshot {
+    my ($run) = @_;
+    my (%snapshot, @unfilled);
+    for my $record (@COLD_START_RECORDS, @COLD_START_TEXT_RECORDS) {
+        my $values = record_values($run, $record);
+        my $text = (grep { $_ eq $record } @COLD_START_TEXT_RECORDS) ? string_value($run, $record) : undef;
+        my $filled = $values->{severity} == 0 && !$values->{undefined} && (!defined $text || length $text) ? 1 : 0;
+        $snapshot{$record} = {severity => $values->{severity}, undefined => $values->{undefined},
+            defined $text ? (text => $text) : (value => $values->{value})};
+        push @unfilled, $record unless $filled;
+    }
+    return (\%snapshot, \@unfilled);
+}
+
+sub exercise_cold_start {
+    my ($run) = @_;
+    my $device = $run->{device};
+    read_prefix($run, 'READY');
+    my $online_start = $run->{case} =~ /-online\z/ ? 1 : 0;
+    check($run, 'temperature cold start IOC started with the device ' . ($online_start ? 'on' : 'off'),
+        state($run)->{connected} == $online_start, undef);
+    if ($run->{case} =~ /-values\z/) {
+        for my $record (qw(TEST:T0Scale TEST:T31Scale TEST:T0Filter TEST:T31Filter TEST:T0TCType
+            TEST:T0OpenTCDetect TEST:PollSleepMS)) {
+            command($run, "PUT $record " . ($record =~ /PollSleepMS/ ? 50 : 0));
+        }
+    }
+    if (!$online_start) {
+        $device->{measure} = "\x01\x01";
+        $device->{online} = 1;
+        wait_connected($run, 1);
+    }
+    healthy($run, $device->{temperature});
+    my ($first, $first_unfilled) = cold_start_snapshot($run);
+    check($run, 'temperature cold start records observed after the first connection', 1, $first);
+    pause($run, $COLD_START_SETTLE);
+    my ($settled, $settled_unfilled) = cold_start_snapshot($run);
+    check($run, "temperature cold start records hold values without alarm after $COLD_START_SETTLE s",
+        !@{$settled_unfilled}, {unfilled => $settled_unfilled, records => $settled});
+    return;
+}
+
 # The E-TC cases run the same IOC against the ETC fixture, which has 8 thermocouple channels, one measurement
 # byte for the whole unit and no EXP-32. The first connection case checks that the 8 channels are read, the
 # sensor case that an E-TC holds the thermocouple type written before the sensor of a channel was disabled
@@ -2175,6 +2233,11 @@ sub main {
             $run->{etc} = 1;
             $run->{reapply} = 1 if $case eq q(etc-reapply-offline);
         }
+        elsif ($case =~ /\Atemperature-cold-start/) {
+            $run->{device} = TC32->new();
+            $run->{device_records} = 1;
+            $run->{reapply} = 1 if $case =~ /-(?:reapply|online|values)\z/;
+        }
         elsif ($case =~ /\Atemperature-reapply-/) {
             $run->{device} = TC32->new();
             $run->{device}{online} = 1 if $case eq 'temperature-reapply-cycle';
@@ -2194,6 +2257,7 @@ sub main {
         elsif ($case eq 'temperature-sensor') { exercise_sensor($run); }
         elsif ($case eq 'temperature-reapply-offline') { exercise_reapply_offline($run); }
         elsif ($case eq 'temperature-reapply-cycle') { exercise_reapply_cycle($run); }
+        elsif ($case =~ /\Atemperature-cold-start/) { exercise_cold_start($run); }
         elsif ($case eq q(etc-connect)) { exercise_etc_connect($run); }
         elsif ($case eq q(etc-sensor)) { exercise_etc_sensor($run); }
         elsif ($case eq q(etc-reapply-offline)) { exercise_etc_reapply_offline($run); }
