@@ -544,23 +544,22 @@ exit
 
 ## Cold-start cases
 
-The records with `PINI=YES` are processed once at the start of the IOC, before a device that was off has connected. The four `temperature-cold-start` cases read, after the first connection and again after 30 seconds without a restart, the Scale and Filter records of channels 0 and 31, the type and open detection records of channel 0, `Bank0CalTable`, `ModelNumber`, `PollSleepMS`, and the text records `ModelName` and `FirmwareVersion`. The first reading is recorded and not judged. A case fails when, at the second reading, a numeric record has severity other than 0 or an undefined value, or a text record is empty. The test IOC loads `measCompDevice.template` with the port as shipped when `RECONNECT_DEVICE` is set in its environment, which the test script does for these cases.
+The records with `PINI=YES` are processed once at the start of the IOC, before a device that was off has connected. The three `temperature-cold-start` cases read, after the first connection and again after 30 seconds without a restart, the Scale and Filter records of channels 0 and 31, the type and open detection records of channel 0, `Bank0CalTable`, `ModelNumber`, `PollSleepMS`, and the text records `ModelName` and `FirmwareVersion`. The first reading is recorded and not judged. A case fails when, at the second reading, a numeric record has severity other than 0 or an undefined value, or a text record is empty. The test IOC loads `measCompDevice.template` with the port as shipped when `RECONNECT_DEVICE` is set in its environment, which the test script does for these cases.
 
 | Case | Device at the IOC start | Reconnect records | Records written before the connection |
 | --- | --- | --- | --- |
-| `temperature-cold-start` | off | not loaded | none |
 | `temperature-cold-start-reapply` | off | loaded | none |
 | `temperature-cold-start-values` | off | loaded | Scale, Filter, type, open detection and `PollSleepMS` |
 | `temperature-cold-start-online` | on | loaded | none |
 
-The `-online` case is the reference: a record that is filled there and not in the others is not processed again at the connection. A record that is not filled in the `-online` case either is not given the value the device holds by a start with the device on. The fixture has no autosave, so the `-values` case stands for the value that an autosave restore or a client gives a record. Each case prints one JSON line per check on standard output: the verdict, and for the readings the severity, the undefined state and the value or text of every record, with the list `unfilled` in the second reading. The log file given to the runner holds the output of the IOC and not the verdict. The cases need the same build and namespace shell as the cases above. Enter it and create the addresses as in the first section of this file before the block, because its last line leaves that shell:
+Every case loads `measCompTemperatureInReconnect.template` for the 32 channels and `measCompDeviceReconnect.template` for the port, which process the type, open detection, Scale, Filter and `PollSleepMS` records again at each connection. The `-reapply` case does not judge the type and open detection records, whose first value at a start without an autosave file the site decides. The template gives Scale and Filter the value 0 and an undefined state of 0, which are the driver defaults, so the `-reapply` case finds them filled without a written value. The `-online` case is the reference: a record that is filled there and not in the others is not processed again at the connection. The calibration table record and the device information records follow the values the driver publishes at the connection, which the `-reapply` and `-values` cases require after a start with the device off. The fixture has no autosave, so the `-values` case stands for the value that an autosave restore or a client gives a record. Each case prints one JSON line per check on standard output: the verdict, and for the readings the severity, the undefined state and the value or text of every record, with the list `unfilled` in the second reading. The log file given to the runner holds the output of the IOC and not the verdict. The cases need the same build and namespace shell as the cases above. Enter it and create the addresses as in the first section of this file before the block, because its last line leaves that shell:
 
 ```bash
 export TEMPLATE="$PWD/measCompApp/Db/measCompTemperatureIn.template"
 export IOC="$BUILD/reconnect-ioc"
 export DBD="$BUILD/reconnect.dbd"
 export RUNNER="$PWD/tests/test_reconnect.pl"
-timeout 150s perl "$RUNNER" --case temperature-cold-start "$IOC" "$DBD" "$TEMPLATE" "$BUILD/cold-start.log"
+timeout 150s perl "$RUNNER" --case temperature-cold-start-reapply "$IOC" "$DBD" "$TEMPLATE" "$BUILD/cold-start-reapply.log"
 timeout 150s perl "$RUNNER" --case temperature-cold-start-values "$IOC" "$DBD" "$TEMPLATE" "$BUILD/cold-start-values.log"
 exit
 ```

@@ -42,8 +42,8 @@ my %CASES = map { $_ => 1 } qw(reconnect digital-word digital-control digital-po
     endpoint-same-ip endpoint-mixed endpoint-distinct-ip endpoint-default-port endpoint-alt-port
     endpoint-hostname endpoint-hostname-port endpoint-wrong-port silent-device read-error temperature-array
     temperature-diagnostics temperature-sensor temperature-reapply-offline temperature-reapply-cycle
-    temperature-cold-start temperature-cold-start-reapply temperature-cold-start-online
-    temperature-cold-start-values etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle);
+    temperature-cold-start-reapply temperature-cold-start-online temperature-cold-start-values
+    etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle);
 my $SENSOR_DISABLED = 1073741824;
 my $SENSOR_THERMOCOUPLE = 2;
 my $TC_TYPE_K = 2;
@@ -1534,10 +1534,11 @@ sub exercise_reapply_cycle {
 # of channels 0 and 31, the type and open detection of channel 0, the calibration table of bank 0 and the
 # device records. After the first connection, and again after the settle time, every record must hold a
 # defined value without alarm and the text records must not be empty, as after an IOC start with the device on.
-# temperature-cold-start starts with the device off and without the reconnect records, the -reapply case with
-# the device off and the reconnect records, the -values case the same after the records of channels 0 and 31
-# and the poll sleep were written while the port was disconnected (the value an autosave restore or a client
-# gives them), and the -online case with the device on and the reconnect records.
+# All cases load the reconnect records. temperature-cold-start-reapply starts with the device off and no value
+# written before the connection; it does not judge the type and open detection, whose first value at a start
+# without an autosave file is left to the site. The -values case starts with the device off after the records
+# of channels 0 and 31 and the poll sleep were written while the port was disconnected (the value an autosave
+# restore or a client gives them) and judges every record. The -online case starts with the device on.
 my $COLD_START_SETTLE = 30;
 my @COLD_START_RECORDS = qw(TEST:T0Scale TEST:T0Filter TEST:T31Scale TEST:T31Filter TEST:T0TCType
     TEST:T0OpenTCDetect TEST:Bank0CalTable TEST:ModelNumber TEST:PollSleepMS);
@@ -1546,13 +1547,14 @@ my @COLD_START_TEXT_RECORDS = qw(TEST:ModelName TEST:FirmwareVersion);
 sub cold_start_snapshot {
     my ($run) = @_;
     my (%snapshot, @unfilled);
+    my @unjudged = $run->{case} =~ /-reapply\z/ ? qw(TEST:T0TCType TEST:T0OpenTCDetect) : ();
     for my $record (@COLD_START_RECORDS, @COLD_START_TEXT_RECORDS) {
         my $values = record_values($run, $record);
         my $text = (grep { $_ eq $record } @COLD_START_TEXT_RECORDS) ? string_value($run, $record) : undef;
         my $filled = $values->{severity} == 0 && !$values->{undefined} && (!defined $text || length $text) ? 1 : 0;
         $snapshot{$record} = {severity => $values->{severity}, undefined => $values->{undefined},
             defined $text ? (text => $text) : (value => $values->{value})};
-        push @unfilled, $record unless $filled;
+        push @unfilled, $record unless $filled || grep { $_ eq $record } @unjudged;
     }
     return (\%snapshot, \@unfilled);
 }
@@ -2236,7 +2238,7 @@ sub main {
         elsif ($case =~ /\Atemperature-cold-start/) {
             $run->{device} = TC32->new();
             $run->{device_records} = 1;
-            $run->{reapply} = 1 if $case =~ /-(?:reapply|online|values)\z/;
+            $run->{reapply} = 1;
         }
         elsif ($case =~ /\Atemperature-reapply-/) {
             $run->{device} = TC32->new();

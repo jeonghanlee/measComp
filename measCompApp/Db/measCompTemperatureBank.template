@@ -22,6 +22,7 @@ record(mbbo,"$(P)$(R)CalTable")
     field(ZRST, "Factory")
     field(ONVL, "2")
     field(ONST, "Field")
+    info(asyn:READBACK, "1")
 }
 
 record(stringin,"$(P)$(R)CalDateFactory")
