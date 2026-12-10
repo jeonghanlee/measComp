@@ -7,11 +7,11 @@ Canonical branch or ref: site
 Git upstream: origin/site
 Remote tracker: none; GitHub milestone 2 of jeonghanlee/measComp, "Network thermocouple acquisition", is closed (2026-12-08), and issue [#16](https://github.com/jeonghanlee/measComp/issues/16) of row M4 is open with no milestone
 
-Next session entry point: Open `docs/milestone-84122eb.md` row M1 (the cold-start records, the fix in commit ee5428e on the branch `fix-cold-start-records`, not merged into `site`) when the tcmd session sends the commit of its real-unit after-run, record its result in M1 T2, and ask the owner whether the branch is merged into `site` and whether the EPICS-env session moves its measComp pin (now f95e8a3) to the merged commit. The tcmd session plans its after-run as a new work row of its own and its owner sets the order (2026-12-09); the EPICS-env session was told that no new head to pin exists until the branch is merged. The Backlog (M2 to M7) is Open with its priority undecided, and the owner decisions that wait are: the first value of the thermocouple type and open detection (M6), the shape of the E-TC cold-junction records (M3), whether `Bank0RejectFreq` gets a readback like the calibration table (M1), and the rank of each Backlog row. The release tally of `## Milestone` is one row, In progress.
+Next session entry point: Open `docs/milestone-84122eb.md` row M1 (the cold-start records, the fix in commit ee5428e on the branch `fix-cold-start-records`, not merged into `site`) when the tcmd session sends the commit of its real-unit after-run, record its result in M1 T2, and ask the owner whether the branch is merged into `site` and whether the EPICS-env session moves its measComp pin (now f95e8a3) to the merged commit. The tcmd session plans its after-run as a new work row of its own and its owner sets the order (2026-12-09); the EPICS-env session was told that no new head to pin exists until the branch is merged. The Backlog (M2 to M8) is Open with its priority undecided, and the owner decisions that wait are: when the branch `fix-uldaq-needed` of M8 (the owner chose option A on 2026-12-09) is committed and merged, the first value of the thermocouple type and open detection (M6), the shape of the E-TC cold-junction records (M3), whether `Bank0RejectFreq` gets a readback like the calibration table (M1), and the rank of each Backlog row. The release tally of `## Milestone` is one row, In progress.
 
 ## Scope
 
-This document tracks the unfinished work of the independently maintained `site` branch of measComp that the previous generation (documents of commit 84122eb, file `docs/milestone-9c39e49.md`) carried forward: one row that is in progress and six Backlog rows. It owns their scope, plans, tests, verification results and closure evidence. GitHub retains only live issue state.
+This document tracks the unfinished work of the independently maintained `site` branch of measComp that the previous generation (documents of commit 84122eb, file `docs/milestone-9c39e49.md`) carried forward: one row that is in progress and seven Backlog rows. It owns their scope, plans, tests, verification results and closure evidence. GitHub retains only live issue state.
 
 The common integration environment is Linux with the real measComp driver, EPICS Base 7.0.10, asyn 4.46.0 and ULDAQ 1.2.2 with the net-timeout patch (uldaq-env 5bf26d9). Extend the shipped Perl and Bash tests and retain `tests/reconnect_ioc.cpp`; use external device protocol fixtures (`tests/TC32.pm`, `tests/ETC.pm`, `tests/E1608.pm`) without replacing internal driver, asyn or ULDAQ functions. Record the source commit, the dependency identities, the assertions and the native IOC exit status of each executed check. A check that reproduces a defect must fail for the intended assertion on the affected baseline and pass on the fixed code; setup and build failures do not establish a regression.
 
@@ -108,7 +108,7 @@ Last Compared: never
 
 ## Backlog
 
-Backlog rows are unassigned, use the same schema, and are excluded from the release tally. All six rows are Open, and their priority is undecided except where a row says otherwise.
+Backlog rows are unassigned, use the same schema, and are excluded from the release tally. All seven rows are Open, and their priority is undecided except where a row says otherwise.
 
 ### Work
 
@@ -120,6 +120,7 @@ Backlog rows are unassigned, use the same schema, and are excluded from the rele
 | M5 | Long power-off of the TC-32 on hardware | Carry-forward | Open | No | | A power-off of the TC-32 of several hours with the IOC running is observed, with the retry intervals, the process size and the recovery recorded, or the owner records that it need not; the 60-second cap stays unverified until an attempt lasts longer than 6 seconds; [detail](#m5---long-power-off-of-the-tc-32-on-hardware) |
 | M6 | First value of the thermocouple type and open detection at a start without an autosave file | Carry-forward | Open | No | | The owner decides whether the driver changes the first value of these two parameters (type J and open detection disabled today) or the sites keep carrying the value in their database or autosave file; priority undecided; observed on the real TC-32 and E-TC on 2026-12-07; [detail](#m6---first-value-of-the-thermocouple-type-and-open-detection-at-a-start-without-an-autosave-file) |
 | M7 | Repeated writes of the type and open detection at a start and at a recovery | Carry-forward | Open | No | | The number of type and open-detection writes at an IOC start and at a recovery is reduced, or the owner records that the repeated writes of the same values need not be reduced; priority undecided; counted on the real TC-32 on 2026-12-07; [detail](#m7---repeated-writes-of-the-type-and-open-detection-at-a-start-and-at-a-recovery) |
+| M8 | Support library records its ULDAQ dependency | Carry-forward | Open | No | | The library built from the upstream Makefile lists libuldaq as needed, with `ULDAQ_DIR` defined and undefined; the owner chose to carry it in the upstream Makefile (option A, 2026-12-09) and the change is on the branch `fix-uldaq-needed`; observed in a scratch build of tcmd on 2026-12-09; [detail](#m8---support-library-records-its-uldaq-dependency) |
 
 ### Backlog Details
 
@@ -509,6 +510,68 @@ Superseded Plan Artifacts: none
 ##### Closure Evidence
 
 - Not run: the counts are reported by the tcmd session from the real TC-32 of 2026-12-07 (tcmd commit c4cbd19).
+
+##### GitHub Projection
+
+Title: none
+Labels: none
+GitHub Milestone: none
+Observed State: none
+Observed Labels: none
+Observed Milestone: none
+Last Compared: never
+
+#### M8 - Support Library Records Its ULDAQ Dependency
+
+Origin: 84122eb / M8
+Identity History: none
+GitHub Issue: none
+Status: Open
+
+##### Summary
+
+The support library `libmeasComp.so` calls ULDAQ (47 symbols), but the upstream `measCompApp/src/Makefile` links uldaq only into the application (`measCompApp_LIBS_Linux` with `ULDAQ_DIR`, `measCompApp_SYS_LIBS_Linux` without it), so a library built from the plain upstream Makefile has no `libuldaq.so.1` entry in its needed libraries. The tcmd session observed this on 2026-12-09 in a scratch build of the branch `fix-cold-start-records`; the library installed in the lab tree has the entry. The EPICS-env build adds it through its generated, git-ignored `configure/CONFIG_SITE.local` (`measComp_LIBS_Linux += uldaq`, `configure/RULES_MODS_CONFIG` line 303 of the EPICS-env repository), so the dependency lives in a file of that repository and not in the library's own build. A consumer that links only measComp, and does not link uldaq itself, depends on that entry to load the library.
+
+##### Scope
+
+Make the support library name uldaq in its own link, in the `ULDAQ_DIR` split that the application uses.
+
+Out of scope: the application link, the Windows build, and the EPICS-env configuration, whose line that session removes when its pin moves.
+
+##### Completion Criteria
+
+- The library built from the upstream Makefile lists `libuldaq.so.1` as needed when `ULDAQ_DIR` is defined and when it is not, and the application still links.
+- The owner decides when the branch `fix-uldaq-needed` is merged into `site`.
+
+##### Dependencies And Decisions
+
+- Decision Date: 2026-12-09. The owner chose option A, that the upstream Makefile carries the entry in the library, after the EPICS-env session gave its view (it prefers A, its owner decided nothing), and directed that it be prepared on a branch. The EPICS-env session removes its own line when its pin moves to a merged head.
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none
+Implementation Authorization: 2026-12-09, the owner directed the preparation on a branch; no other authorization
+Superseded Plan Artifacts: none
+
+1. Add the two-form link to `measCompApp/src/Makefile` after the library libraries; made on the branch `fix-uldaq-needed` (from origin/site at bda4ac8).
+2. The owner decides when the branch is merged into `site`; the EPICS-env session is told the merged head, and removes its line when it moves its pin.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Build | Build the repository with `make` four times: with the change and `ULDAQ_DIR` defined, with the change and `ULDAQ_DIR` undefined (system library form with the library directory given to the linker), with the change and the EPICS-env line added, and without the change; read the needed libraries of `libmeasComp.so` with `readelf -d`. | The lab EPICS tree (Base 7.0.10, asyn 4.46.0, ULDAQ 1.2.2) with a scratch copy of the repository for each build | One `libuldaq.so.1` entry with the change in all three forms, none without it, and the application links in each build. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | 2026-12-10T02:59Z to 03:00Z | Debian 13; lab EPICS tree (Base 7.0.10, asyn 4.46.0, ULDAQ 1.2.2); scratch copies of origin/site at bda4ac8 with the change | Pass: the library has 1 `libuldaq.so.1` entry with `ULDAQ_DIR` defined, 1 with it undefined, and 1 with the EPICS-env line added (the link line then carries `-luldaq` twice, accepted by the linker with no warning), and 0 without the change; each build and the application link succeeded | `work/tmp/wt-uldaq`, `base-src`, `sys-src`, `dup-src` and the patch `work/tmp/uldaq-needed.patch` (git-ignored scratch) |
+
+##### Closure Evidence
+
+- Not closed: the change is on the branch `fix-uldaq-needed` and is not merged into `site`. The duplicate entry of the EPICS-env line was checked in one build on one host, not in the EPICS-env tree.
 
 ##### GitHub Projection
 
