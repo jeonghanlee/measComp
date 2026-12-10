@@ -7,11 +7,11 @@ Canonical branch or ref: site
 Git upstream: origin/site
 Remote tracker: none; GitHub milestone 2 of jeonghanlee/measComp, "Network thermocouple acquisition", is closed (2026-12-08), and issue [#16](https://github.com/jeonghanlee/measComp/issues/16) of row M4 is open with no milestone
 
-Next session entry point: Open `docs/milestone-84122eb.md` row M1 (the cold-start records, the fix in commits ee5428e and bd6694c on the branch `fix-cold-start-records`, not merged into `site`; the real-unit checks passed: T2 on ee5428e, and T5 on bd6694c for the E-TC `UnitCalTable`, with the TC-32 bank records and a unit holding the field table not run) which the owner accepted on 2026-12-10 as the real-unit coverage of M1, so M1 is closed as Complete when the branch `fix-cold-start-records` is merged into `site`; ask the owner when the branches `fix-cold-start-records` and `fix-uldaq-needed` (M8) are merged into `site`, and tell the EPICS-env session the merged commit so that its owner can decide whether to move its measComp pin (now f95e8a3). The tcmd session plans its real-unit runs as new work rows of its own and its owner sets the order; the EPICS-env session was told that no new head to pin exists until the branches are merged. The Backlog (M2 to M8) is Open with its priority undecided, and the owner decisions that wait are: when the branch `fix-uldaq-needed` of M8 (commit 484d00d, option A chosen on 2026-12-09) and the branch of M1 are merged, the first value of the thermocouple type and open detection (M6), and the shape of the E-TC cold-junction records (M3), and the rank of each Backlog row. The release tally of `## Milestone` is one row, In progress.
+Next session entry point: Open `docs/milestone-84122eb.md` row M6 (the first value of the thermocouple type and open detection at a start without an autosave file) and ask the owner for its decision; the other decisions that wait are the shape of the E-TC cold-junction records (M3) and the rank of each open Backlog row. The release tally of `## Milestone` is one row, Complete, and no row of it is open. The branch `site` holds the cold-start fix and the ULDAQ link of the support library since the merge commits a174f28 and 8963799 (2026-12-10); 8963799 is the first head with both; it was sent on 2026-12-10 to the EPICS-env session of the office host, with no confirmation of receipt, and is still to be sent to the lab EPICS-env session, which builds the lab tree; whether its measComp pin (now f95e8a3) moves is the decision of that session's owner.
 
 ## Scope
 
-This document tracks the unfinished work of the independently maintained `site` branch of measComp that the previous generation (documents of commit 84122eb, file `docs/milestone-9c39e49.md`) carried forward: one row that is in progress and seven Backlog rows. It owns their scope, plans, tests, verification results and closure evidence. GitHub retains only live issue state.
+This document tracks the unfinished work of the independently maintained `site` branch of measComp that the previous generation (documents of commit 84122eb, file `docs/milestone-9c39e49.md`) carried forward, one Milestone row and six Backlog rows, and the Backlog row M8 that was added on 2026-12-09. It owns their scope, plans, tests, verification results and closure evidence. GitHub retains only live issue state.
 
 The common integration environment is Linux with the real measComp driver, EPICS Base 7.0.10, asyn 4.46.0 and ULDAQ 1.2.2 with the net-timeout patch (uldaq-env 5bf26d9). Extend the shipped Perl and Bash tests and retain `tests/reconnect_ioc.cpp`; use external device protocol fixtures (`tests/TC32.pm`, `tests/ETC.pm`, `tests/E1608.pm`) without replacing internal driver, asyn or ULDAQ functions. Record the source commit, the dependency identities, the assertions and the native IOC exit status of each executed check. A check that reproduces a defect must fail for the intended assertion on the affected baseline and pass on the fixed code; setup and build failures do not establish a regression.
 
@@ -23,9 +23,9 @@ The common integration environment is Linux with the real measComp driver, EPICS
 
 | ID | Work unit | Type | Status | Ready | Deps | Done when / Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| M1 | Scale, Filter and device information records empty after a start with the unit off | Carry-forward | In progress | No | | After an IOC start with the unit off, with the reconnect records loaded, the Scale, Filter, PollSleepMS, device information and calibration table records are valid and filled after the first connection without an IOC restart, on the real TC-32 and E-TC, and the owner decides when the branch is merged into `site`; the cause is found by the fixture cases of commit 82aca99 and the fix is in commits ee5428e and bd6694c on the branch `fix-cold-start-records`, which pass their fixture cases (T3, T4); the real-unit check passed on ee5428e (T2, tcmd commit 30a9ce5) and on bd6694c for the E-TC `UnitCalTable` (T5, tcmd commit c65c45c), and is not run for the TC-32 bank records or a unit holding the field table, which the owner accepted on 2026-12-10; observed on the real TC-32 and E-TC on 2026-12-07; [detail](#m1---scale-filter-and-device-information-records-empty-after-a-start-with-the-unit-off) |
+| M1 | Scale, Filter and device information records empty after a start with the unit off | Carry-forward | Complete | No | | After an IOC start with the unit off, with the reconnect records loaded, the Scale, Filter, PollSleepMS, device information and calibration table records are valid and filled after the first connection without an IOC restart, on the real TC-32 and E-TC, and the fix is merged into `site`; the cause is found by the fixture cases of commit 82aca99 and the fix is commits ee5428e and bd6694c, merged into `site` as a174f28, which pass their fixture cases (T3, T4, T6); the real-unit check passed on ee5428e (T2, tcmd commit 30a9ce5) and on bd6694c for the E-TC `UnitCalTable` (T5, tcmd commit c65c45c), and is not run for the TC-32 bank records or a unit holding the field table, which the owner accepted on 2026-12-10; observed on the real TC-32 and E-TC on 2026-12-07; [detail](#m1---scale-filter-and-device-information-records-empty-after-a-start-with-the-unit-off) |
 
-Current status: one In progress.
+Current status: one Complete.
 
 ### Milestone Details
 
@@ -34,7 +34,7 @@ Current status: one In progress.
 Origin: 84122eb / M1
 Identity History: none
 GitHub Issue: none
-Status: In progress
+Status: Complete
 
 ##### Summary
 
@@ -44,7 +44,7 @@ On 2026-12-09 (UTC) four fixture cases, added in commit 82aca99, reproduced the 
 
 The cause has three parts. The output records with `PINI=YES` (Scale, Filter, `PollSleepMS`) are written once at the IOC start, the write fails while the port is disconnected, and nothing writes them again at the first connection; the reconnect records process only the type and open detection. The input records with `PINI=YES` and no scan (`ModelName`, `ModelNumber`, `FirmwareVersion`) are read once at the start, before the driver has the values, and nothing processes them again. The calibration table record is an output record with no `PINI` and no readback, so it never shows the value the device holds, with the unit on or off. The tcmd lab IOC showed the type and open detection filled with the reconnect records because autosave restored the type and a site record gave the open detection an initial value before the first connection, so a record that holds no value stays INVALID after being processed again.
 
-The fix is in two commits on the branch `fix-cold-start-records`, which is pushed and not merged into the branch `site`. Commit ee5428e changes templates only and no driver code, because the driver already reads the calibration table type from the unit at each connection and publishes it. The reconnect template of the channels processes `Scale` and `Filter` as well, a new template `measCompDeviceReconnect.template` processes `PollSleepMS` once for each port, `Scale` and `Filter` hold the value 0 and an undefined state of 0 (the driver defaults) so they are defined without an autosave file, the device information records scan on I/O interrupt, and both `CalTable` records have the asyn readback. The fixture case `temperature-cold-start` (no reconnect records) was removed, because the output records are written again only by the reconnect records, which a site has to load; the `-reapply` case does not judge the type and open detection, whose first value at a start without an autosave file is row M6. The real-unit run of the tcmd session on ee5428e (T2) filled Scale, Filter, TCType, OpenTCDetect, PollSleepMS and the device information records at the first connection on the TC-32 and the E-TC with the unit off at the IOC start, and showed that `UnitCalTable` reads Factory without alarm from the IOC start, also with the unit off, because the driver holds the factory table before any connection. Commit bd6694c, also on the branch, marks the calibration table and the TC32 mains rejection frequency as not connected from the start and whenever the port is disconnected, and valid only after a connection has read them from the unit, so `Bank0CalTable`, `Bank0RejectFreq` and `UnitCalTable` show an alarm before the first connection and while the unit is off and show the reported values after it answers (T4); `Bank0RejectFreq` now carries the asyn readback like the calibration table records. The real-unit run of the tcmd session on bd6694c (T5) showed the E-TC `UnitCalTable`, which held Factory, as Factory with COMM INVALID before any connection, as Factory without alarm at the connection and as COMM INVALID again through a 2-minute power loss. The update of a record by a unit that holds the field table or 50 Hz is checked on the fixture only, and the TC-32 `Bank0CalTable` and `Bank0RejectFreq` were not run on a real unit, because the tcmd site database loads neither record.
+The fix is two commits made on the branch `fix-cold-start-records` and merged into the branch `site` as a174f28 on 2026-12-10. Commit ee5428e changes templates only and no driver code, because the driver already reads the calibration table type from the unit at each connection and publishes it. The reconnect template of the channels processes `Scale` and `Filter` as well, a new template `measCompDeviceReconnect.template` processes `PollSleepMS` once for each port, `Scale` and `Filter` hold the value 0 and an undefined state of 0 (the driver defaults) so they are defined without an autosave file, the device information records scan on I/O interrupt, and both `CalTable` records have the asyn readback. The fixture case `temperature-cold-start` (no reconnect records) was removed, because the output records are written again only by the reconnect records, which a site has to load; the `-reapply` case does not judge the type and open detection, whose first value at a start without an autosave file is row M6. The real-unit run of the tcmd session on ee5428e (T2) filled Scale, Filter, TCType, OpenTCDetect, PollSleepMS and the device information records at the first connection on the TC-32 and the E-TC with the unit off at the IOC start, and showed that `UnitCalTable` reads Factory without alarm from the IOC start, also with the unit off, because the driver holds the factory table before any connection. Commit bd6694c, also on the branch, marks the calibration table and the TC32 mains rejection frequency as not connected from the start and whenever the port is disconnected, and valid only after a connection has read them from the unit, so `Bank0CalTable`, `Bank0RejectFreq` and `UnitCalTable` show an alarm before the first connection and while the unit is off and show the reported values after it answers (T4); `Bank0RejectFreq` now carries the asyn readback like the calibration table records. The real-unit run of the tcmd session on bd6694c (T5) showed the E-TC `UnitCalTable`, which held Factory, as Factory with COMM INVALID before any connection, as Factory without alarm at the connection and as COMM INVALID again through a 2-minute power loss. The update of a record by a unit that holds the field table or 50 Hz is checked on the fixture only, and the TC-32 `Bank0CalTable` and `Bank0RejectFreq` were not run on a real unit, because the tcmd site database loads neither record.
 
 ##### Scope
 
@@ -55,7 +55,7 @@ Out of scope: the thermocouple type and open detection, which the reconnect reco
 ##### Completion Criteria
 
 - The real-unit checks T2 and T5 pass on the TC-32 and the E-TC with the branch; the owner accepted on 2026-12-10 the part that ran (T2 on both units, T5 on the E-TC `UnitCalTable` only), so this criterion is met.
-- The owner decides when the branch `fix-cold-start-records` is merged into `site`.
+- The owner decides when the branch `fix-cold-start-records` is merged into `site`; merged on 2026-12-10, so this criterion is met.
 
 ##### Dependencies And Decisions
 
@@ -75,7 +75,7 @@ Superseded Plan Artifacts: none
 1. Reproduce the symptom on fixture cases that start the IOC with the unit off, with and without the reconnect records, and with the records written before the connection; done by commit 82aca99.
 2. Change the templates by record kind as in the decision of 2026-12-08 and make the fixture cases pass; done by commit ee5428e on the branch `fix-cold-start-records` (T3); the display of the calibration table and the rejection frequency before the unit has answered is done by commit bd6694c on the same branch (T4).
 3. The tcmd session runs the real-unit check on the TC-32 and the E-TC after the change, with its site copies of the templates following the shipped ones; its before-run is its record of tcmd commit 435f380 on measComp f95e8a3, which differs from the branch in templates, tests and documents only. Done for commit ee5428e (T2) and, for the E-TC `UnitCalTable`, for commit bd6694c (T5); the TC-32 bank records and a unit holding the field table were not run.
-4. The owner decides when the branch is merged into `site`.
+4. The owner decides when the branch is merged into `site`; done by merge commit a174f28 on 2026-12-10.
 
 ##### Test Plan
 
@@ -86,6 +86,7 @@ Superseded Plan Artifacts: none
 | T3 | Integration | On the branch `fix-cold-start-records`, run the three cases `temperature-cold-start-reapply`, `temperature-cold-start-values` and `temperature-cold-start-online`, and the cases that load the changed templates or the reconnect records: `temperature-reapply-offline`, `temperature-reapply-cycle`, `temperature-array`, `temperature-diagnostics`, `temperature-sensor`, `etc-connect`, `etc-sensor`, `etc-reapply-offline`, `etc-calibration`, `etc-calibration-cycle`, `read-error`, `reconnect` and `silent-device`. | Common integration environment with the TC32 and the E-TC fixtures | Every case passes, and the three cold-start cases leave no judged record unfilled. |
 | T4 | Integration | Run the cases `temperature-calibration-reported` and `etc-calibration-reported` of `tests/test_reconnect.pl`: the IOC starts with the unit off while the fixture holds the field calibration table (and, for the TC32, 50 Hz); read `Bank0CalTable` and `Bank0RejectFreq` (`UnitCalTable` for the E-TC) before the first connection, after the unit is switched on, while the unit is off after a loss, and after it returns. | Common integration environment with the TC32 and the E-TC fixtures | An alarm before the first connection, the field table and 50 Hz with severity 0 after the unit answers, an alarm again while the unit is off, and the reported values again when it returns; before the change the records show the factory table without alarm before the first connection. |
 | T5 | Real unit | The tcmd session runs the branch at commit bd6694c: with the unit off at the IOC start the calibration table records of the E-TC and the TC-32 and the rejection frequency record of the TC-32 show an alarm; with the unit on they show the values the unit reports; after a power loss they show the alarm again; a unit that holds the field table or 50 Hz tests the update itself. | The tcmd laboratory with the real TC-32 and E-TC | The records follow the unit as in T4, and a unit holding a value other than the driver default shows that value. |
+| T6 | Integration | On the merged head of `site` run the cases of T3 and T4. | Common integration environment with the TC32 and the E-TC fixtures | Every case passes. |
 
 ##### Verification Results
 
@@ -96,10 +97,11 @@ Superseded Plan Artifacts: none
 | T3 | 2026-12-09T10:54:59Z to 11:01:19Z | Debian 13; real IOC, Base 7.0.10, asyn 4.46.0, ULDAQ 1.2.2 with the net-timeout patch (uldaq-env 5bf26d9, library SHA-256 starting 6063544814); simulated TC-32 and E-TC; the test IOC built from the files of commit ee5428e | Pass: the 16 cases pass, and `temperature-cold-start-reapply`, `temperature-cold-start-values` and `temperature-cold-start-online` each leave 0 unfilled records (the `-reapply` case does not judge the type and open detection). The cases outside this list (enum, bounds, MAC, endpoint and digital cases) were not run. | `work/tmp/m15-fix2/` (git-ignored scratch of the prior generation): one `<case>.json` for each case; the code is in commit ee5428e. Rerun on 2026-12-10T02:46Z to 02:57Z with the test IOC built from the driver and test files of commit bd6694c: the same 16 cases and the two cases of T4 pass (18 cases); `silent-device` passes with the 200-second limit of the runner script and was stopped by a 100-second limit; scratch records in `work/tmp/m15-drv/` |
 | T4 | 2026-12-10T02:46Z to 02:49Z (the probe of the driver before the change ran on 2026-12-09T23:18Z) | Debian 13; real IOC, Base 7.0.10, asyn 4.46.0, ULDAQ 1.2.2 with the net-timeout patch (uldaq-env 5bf26d9, library SHA-256 starting 6063544814); simulated TC-32 and E-TC; the test IOC built from the files of commit bd6694c | Pass: `temperature-calibration-reported` and `etc-calibration-reported` pass (8 and 7 checks): an alarm before the first connection, the field table (and 50 Hz for the TC-32) with severity 0 after the unit answers and as parameters 2, an alarm again while the unit is off after an injected loss, and the reported values again when it returns. Controls: without the asyn readback lines of the templates both cases fail `bank setting records show the values that the unit reports at the first connection` (the records stay undefined and INVALID); without the two calls that mark the settings as not connected both fail `bank setting records show an alarm before the first connection`; the driver before the change showed the factory table with severity 0 before the first connection | `work/tmp/m15-drv/` (the cases and the control without the readback lines), `work/tmp/proto3-build/` (the control without the not-connected marking) and `work/tmp/m15-cal/base-*.json` (the driver before the change), all git-ignored scratch; the cases and controls are in commit bd6694c |
 | T5 | 2026-12-10 (tcmd commit c65c45c) | The tcmd laboratory with the real E-TC; measComp bd6694c built in a scratch clone outside the lab tree against the lab tree (library SHA-256 starting c1057af9), ULDAQ 5bf26d9; the tcmd tree at its commit eb631e5 | Pass for the E-TC `UnitCalTable`, which held Factory: with the IOC started with the unit off the record read Factory with COMM INVALID before any connection (before bd6694c it read Factory without alarm); with the unit on it read Factory NO_ALARM at the connection with the connection time stamp, the calibration dates were filled at the same time and the 8 temperatures were NO_ALARM 30.7 s after the on command; a 2-minute power cycle with the IOC running showed COMM INVALID from 5.8 s after the off command through the loss and Factory NO_ALARM again at the recovery (1 err=7 and 6 err=98), recovery in 23.8 s with no restart. Not covered: a unit that holds the field table (the update to a different value), and the TC-32 `Bank0CalTable` and `Bank0RejectFreq`, which the tcmd site database does not load. The tcmd session also changed its own scale-following limit chain (tcmd commit eb631e5), after which the first connection with the unit off showed no DISABLE on either unit | tcmd repository: commit c65c45c (`docs/milestone-543f4cd.md`, its row M8 results T1 to T4, and the section "Results of 2026-12-10 on measComp bd6694c" of `docs/tcmd_real_device_verification.md`) |
+| T6 | 2026-12-10T19:33:43Z to 19:40:25Z | Debian 13; real IOC, Base 7.0.10, asyn 4.46.0, ULDAQ 1.2.2 with the net-timeout patch (uldaq-env 5bf26d9); simulated TC-32 and E-TC; the test IOC built from the merged head 8963799 | Pass: the 18 cases pass, 172 checks and no failed check. The enum, bounds, MAC, endpoint and digital cases were not run | `work/tmp/merged-fixture/`: one `<case>.json` for each case (git-ignored scratch) |
 
 ##### Closure Evidence
 
-- Not closed: the fix is in commits ee5428e and bd6694c on the branch `fix-cold-start-records`, not merged into `site`. Its real-unit check passed on ee5428e (T2) and, for the E-TC `UnitCalTable`, on bd6694c (T5); it is not run for the TC-32 bank records or for a unit that holds the field table, which the owner accepted on 2026-12-10, and the row closes when the branch is merged into `site`. The reproduction is the fixture run of T1 above and the fix is passed by T3 and T4. The real-unit baseline before any change is in the tcmd session's record: tcmd commit 435f380, its register row M4 results T1, T2, T5, T6 and T11, run with measComp f95e8a3 and ULDAQ 5bf26d9; they show the same state as T1 above on the TC-32 and the E-TC, and the E-TC `UnitCalTable` INVALID with the unit on. The `Bank0CalTable` of the TC-32 was not observed on a real unit; its state rests on the fixture.
+- Closed on 2026-12-10: the owner merged commits ee5428e and bd6694c into `site` as a174f28, and the merged head 8963799 passes the cases of T6. Its real-unit check passed on ee5428e (T2) and, for the E-TC `UnitCalTable`, on bd6694c (T5); it is not run for the TC-32 bank records or for a unit that holds the field table, which the owner accepted on 2026-12-10. The reproduction is the fixture run of T1 above and the fix is passed by T3, T4 and T6. The real-unit baseline before any change is in the tcmd session's record: tcmd commit 435f380, its register row M4 results T1, T2, T5, T6 and T11, run with measComp f95e8a3 and ULDAQ 5bf26d9; they show the same state as T1 above on the TC-32 and the E-TC, and the E-TC `UnitCalTable` INVALID with the unit on. The `Bank0CalTable` of the TC-32 was not observed on a real unit; its state rests on the fixture.
 - The first report of the symptom is from the real TC-32 and the real E-TC of 2026-12-07 (tcmd commits c4cbd19 and a136d25, section "IOC started before the unit, with and without the reconnect records" of `docs/tcmd_real_device_verification.md` of the tcmd repository).
 
 ##### GitHub Projection
@@ -114,7 +116,7 @@ Last Compared: never
 
 ## Backlog
 
-Backlog rows are unassigned, use the same schema, and are excluded from the release tally. All seven rows are Open, and their priority is undecided except where a row says otherwise.
+Backlog rows are unassigned, use the same schema, and are excluded from the release tally. Six rows are Open, and their priority is undecided except where a row says otherwise; M8 is Complete.
 
 ### Work
 
@@ -126,7 +128,7 @@ Backlog rows are unassigned, use the same schema, and are excluded from the rele
 | M5 | Long power-off of the TC-32 on hardware | Carry-forward | Open | No | | A power-off of the TC-32 of several hours with the IOC running is observed, with the retry intervals, the process size and the recovery recorded, or the owner records that it need not; the 60-second cap stays unverified until an attempt lasts longer than 6 seconds; [detail](#m5---long-power-off-of-the-tc-32-on-hardware) |
 | M6 | First value of the thermocouple type and open detection at a start without an autosave file | Carry-forward | Open | No | | The owner decides whether the driver changes the first value of these two parameters (type J and open detection disabled today) or the sites keep carrying the value in their database or autosave file; priority undecided; observed on the real TC-32 and E-TC on 2026-12-07; [detail](#m6---first-value-of-the-thermocouple-type-and-open-detection-at-a-start-without-an-autosave-file) |
 | M7 | Repeated writes of the type and open detection at a start and at a recovery | Carry-forward | Open | No | | The number of type and open-detection writes at an IOC start and at a recovery is reduced, or the owner records that the repeated writes of the same values need not be reduced; priority undecided; counted on the real TC-32 on 2026-12-07; [detail](#m7---repeated-writes-of-the-type-and-open-detection-at-a-start-and-at-a-recovery) |
-| M8 | Support library records its ULDAQ dependency | Carry-forward | Open | No | | The library built from the upstream Makefile lists libuldaq as needed, with `ULDAQ_DIR` defined and undefined; the owner chose to carry it in the upstream Makefile (option A, 2026-12-09) and the change is on the branch `fix-uldaq-needed`; observed in a scratch build of tcmd on 2026-12-09; [detail](#m8---support-library-records-its-uldaq-dependency) |
+| M8 | Support library records its ULDAQ dependency | Carry-forward | Complete | No | | The library built from the upstream Makefile lists libuldaq as needed, with `ULDAQ_DIR` defined and undefined; the owner chose to carry it in the upstream Makefile (option A, 2026-12-09) and the change, commit 484d00d, is merged into `site` as 8963799; observed in a scratch build of tcmd on 2026-12-09; [detail](#m8---support-library-records-its-uldaq-dependency) |
 
 ### Backlog Details
 
@@ -532,7 +534,7 @@ Last Compared: never
 Origin: 84122eb / M8
 Identity History: none
 GitHub Issue: none
-Status: Open
+Status: Complete
 
 ##### Summary
 
@@ -547,11 +549,12 @@ Out of scope: the application link, the Windows build, and the EPICS-env configu
 ##### Completion Criteria
 
 - The library built from the upstream Makefile lists `libuldaq.so.1` as needed when `ULDAQ_DIR` is defined and when it is not, and the application still links.
-- The owner decides when the branch `fix-uldaq-needed` is merged into `site`.
+- The owner decides when the branch `fix-uldaq-needed` is merged into `site`; merged on 2026-12-10, so this criterion is met.
 
 ##### Dependencies And Decisions
 
 - Decision Date: 2026-12-09. The owner chose option A, that the upstream Makefile carries the entry in the library, after the EPICS-env session gave its view (it prefers A, its owner decided nothing), and directed that it be prepared on a branch. The EPICS-env session removes its own line when its pin moves to a merged head.
+- Decision Date: 2026-12-10. The owner merged the branch `fix-uldaq-needed` into `site`.
 
 ##### Implementation Plan
 
@@ -561,23 +564,25 @@ Implementation Authorization: 2026-12-09, the owner directed the preparation on 
 Superseded Plan Artifacts: none
 
 1. Add the two-form link to `measCompApp/src/Makefile` after the library libraries; made on the branch `fix-uldaq-needed` as commit 484d00d (from origin/site at bda4ac8).
-2. The owner decides when the branch is merged into `site`; the EPICS-env session is told the merged head, and removes its line when it moves its pin.
+2. The owner decides when the branch is merged into `site`, done by merge commit 8963799 on 2026-12-10; the merged head was sent on 2026-12-10 to the EPICS-env session of the office host, with no confirmation of receipt, and is still to be sent to the lab EPICS-env session, which removes its line when it moves its pin.
 
 ##### Test Plan
 
 | Label | Layer | Method | Environment | Expected Result |
 | --- | --- | --- | --- | --- |
 | T1 | Build | Build the repository with `make` four times: with the change and `ULDAQ_DIR` defined, with the change and `ULDAQ_DIR` undefined (system library form with the library directory given to the linker), with the change and the EPICS-env line added, and without the change; read the needed libraries of `libmeasComp.so` with `readelf -d`. | The lab EPICS tree (Base 7.0.10, asyn 4.46.0, ULDAQ 1.2.2) with a scratch copy of the repository for each build | One `libuldaq.so.1` entry with the change in all three forms, none without it, and the application links in each build. |
+| T2 | Build | Build the merged head of `site` with `make` with `ULDAQ_DIR` defined and read the needed libraries of `libmeasComp.so`. | The lab EPICS tree with a scratch copy of the merged head | One `libuldaq.so.1` entry, and the application links. |
 
 ##### Verification Results
 
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
 | T1 | 2026-12-10T02:59Z to 03:00Z | Debian 13; lab EPICS tree (Base 7.0.10, asyn 4.46.0, ULDAQ 1.2.2); scratch copies of origin/site at bda4ac8 with the change | Pass: the library has 1 `libuldaq.so.1` entry with `ULDAQ_DIR` defined, 1 with it undefined, and 1 with the EPICS-env line added (the link line then carries `-luldaq` twice, accepted by the linker with no warning), and 0 without the change; each build and the application link succeeded | `work/tmp/wt-uldaq`, `base-src`, `sys-src`, `dup-src` and the patch `work/tmp/uldaq-needed.patch` (git-ignored scratch) |
+| T2 | 2026-12-10T19:40Z | Debian 13; lab EPICS tree (Base 7.0.10, asyn 4.46.0, ULDAQ 1.2.2); scratch copy of 8963799 | Pass: the build succeeds and the library has 1 `libuldaq.so.1` entry. Only the `ULDAQ_DIR`-defined form was built at the merged head | `work/tmp/merged-make` and `work/tmp/merged-make.out` (git-ignored scratch) |
 
 ##### Closure Evidence
 
-- Not closed: the change is commit 484d00d on the branch `fix-uldaq-needed` and is not merged into `site`. The duplicate entry of the EPICS-env line was checked in one build on one host, not in the EPICS-env tree.
+- Closed on 2026-12-10: the owner merged commit 484d00d into `site` as 8963799 and T2 passes. The `ULDAQ_DIR`-undefined form was checked on the branch only (T1). The duplicate entry of the EPICS-env line was checked in one build on one host, not in the EPICS-env tree.
 
 ##### GitHub Projection
 
