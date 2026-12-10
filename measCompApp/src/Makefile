@@ -40,6 +40,14 @@ measComp_LIBS += asyn
 measComp_LIBS += seq pv
 measComp_LIBS += $(EPICS_BASE_IOC_LIBS)
 
+# The support library calls ULDAQ, so it records the dependency itself and a consumer that links only
+# measComp resolves libuldaq through it; the split is the one of the application below.
+ifdef ULDAQ_DIR
+  measComp_LIBS_Linux += uldaq
+else
+  measComp_SYS_LIBS_Linux += uldaq
+endif
+
 #=============================
 # Build the IOC application
 
