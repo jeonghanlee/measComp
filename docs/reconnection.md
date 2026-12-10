@@ -57,7 +57,13 @@ device after an IOC start with the device off; the records write the value they 
 loaded once for each port with the same asyn record. The open
 detection belongs to a bank, so the channels of a bank must hold the same value. The macros and the
 load order are described in the header of the template and in the thermocouple settings paragraph of
-the user documentation. Waveform acquisition
+the user documentation. A site record that follows the value of `Scale` through a
+channel-process link (`CP` or `CPP`), as a site database that converts limits with the
+scale does, sees `Scale` go from INVALID to NO_ALARM at the first connection of an IOC
+started with the device off, and a conversion that disables its record on an alarm
+change disables it for a few seconds at that connection; the shipped templates have no
+such link, and a recovery after a loss does not show it, because `Scale` is already
+without alarm then. Waveform acquisition
 and generation are marked stopped; output commands are not automatically replayed.
 
 ## Analog enum initialization
@@ -269,7 +275,10 @@ E-TC".
   byte of its bank, beside the open thermocouple detection, and the driver
   changes only its own bit. Within one IOC run the last value written is written
   again after a reconnect, and the value the device reports is published after
-  every connection. The base bank is the channels 0 to 31 (address 0) and the
+  every connection. The two records follow that published value (they carry the asyn readback), and
+  they show an alarm before the first connection and while the device is not
+  connected, because the driver holds the 60 Hz and factory-table defaults until it
+  has asked the device. The base bank is the channels 0 to 31 (address 0) and the
   expansion bank the channels from 32 (address 32), the split that the open
   thermocouple detection uses; no record is provided for the expansion bank,
   whose code path has not been exercised.
@@ -293,7 +302,10 @@ whole unit and no rejection frequency. `ETC.substitutions` loads
 `UnitCalDateFactory` and `UnitCalDateField`. The dates are shown as for a TC32.
 The driver publishes what the unit reports after each connection, after it
 has written back the table written before the connection, so a unit that
-lost its configuration in a power-off holds the same table again. A write of the
+lost its configuration in a power-off holds the same table again. The record
+carries the asyn readback and follows that published value; it shows an alarm before
+the first connection and while the unit is not connected, because the driver holds the
+factory table until it has asked the unit. A write of the
 asyn parameter `REJECT_FREQUENCY` to an E-TC, which has no record for it, is
 refused with the message "The rejection frequency needs a network TC32".
 
