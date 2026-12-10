@@ -544,25 +544,33 @@ exit
 
 ## Cold-start cases
 
-The records with `PINI=YES` are processed once at the start of the IOC, before a device that was off has connected. The four `temperature-cold-start` cases read, after the first connection and again after 30 seconds without a restart, the Scale and Filter records of channels 0 and 31, the type and open detection records of channel 0, `Bank0CalTable`, `ModelNumber`, `PollSleepMS`, and the text records `ModelName` and `FirmwareVersion`. The first reading is recorded and not judged. A case fails when, at the second reading, a numeric record has severity other than 0 or an undefined value, or a text record is empty. The test IOC loads `measCompDevice.template` with the port as shipped when `RECONNECT_DEVICE` is set in its environment, which the test script does for these cases.
+The records with `PINI=YES` are processed once at the start of the IOC, before a device that was off has connected. The three `temperature-cold-start` cases read, after the first connection and again after 30 seconds without a restart, the Scale and Filter records of channels 0 and 31, the type and open detection records of channel 0, `Bank0CalTable`, `ModelNumber`, `PollSleepMS`, and the text records `ModelName` and `FirmwareVersion`. The first reading is recorded and not judged. A case fails when, at the second reading, a numeric record has severity other than 0 or an undefined value, or a text record is empty. The test IOC loads `measCompDevice.template` with the port as shipped when `RECONNECT_DEVICE` is set in its environment, which the test script does for these cases.
 
 | Case | Device at the IOC start | Reconnect records | Records written before the connection |
 | --- | --- | --- | --- |
-| `temperature-cold-start` | off | not loaded | none |
 | `temperature-cold-start-reapply` | off | loaded | none |
 | `temperature-cold-start-values` | off | loaded | Scale, Filter, type, open detection and `PollSleepMS` |
 | `temperature-cold-start-online` | on | loaded | none |
 
-The `-online` case is the reference: a record that is filled there and not in the others is not processed again at the connection. A record that is not filled in the `-online` case either is not given the value the device holds by a start with the device on. The fixture has no autosave, so the `-values` case stands for the value that an autosave restore or a client gives a record. Each case prints one JSON line per check on standard output: the verdict, and for the readings the severity, the undefined state and the value or text of every record, with the list `unfilled` in the second reading. The log file given to the runner holds the output of the IOC and not the verdict. The cases need the same build and namespace shell as the cases above. Enter it and create the addresses as in the first section of this file before the block, because its last line leaves that shell:
+Every case loads `measCompTemperatureInReconnect.template` for the 32 channels and `measCompDeviceReconnect.template` for the port, which process the type, open detection, Scale, Filter and `PollSleepMS` records again at each connection. The `-reapply` case does not judge the type and open detection records, whose first value at a start without an autosave file the site decides. The template gives Scale and Filter the value 0 and an undefined state of 0, which are the driver defaults, so the `-reapply` case finds them filled without a written value. The `-online` case is the reference: a record that is filled there and not in the others is not processed again at the connection. The calibration table record and the device information records follow the values the driver publishes at the connection, which the `-reapply` and `-values` cases require after a start with the device off. The fixture has no autosave, so the `-values` case stands for the value that an autosave restore or a client gives a record. Each case prints one JSON line per check on standard output: the verdict, and for the readings the severity, the undefined state and the value or text of every record, with the list `unfilled` in the second reading. The log file given to the runner holds the output of the IOC and not the verdict. The cases need the same build and namespace shell as the cases above. Enter it and create the addresses as in the first section of this file before the block, because its last line leaves that shell:
 
 ```bash
 export TEMPLATE="$PWD/measCompApp/Db/measCompTemperatureIn.template"
 export IOC="$BUILD/reconnect-ioc"
 export DBD="$BUILD/reconnect.dbd"
 export RUNNER="$PWD/tests/test_reconnect.pl"
-timeout 150s perl "$RUNNER" --case temperature-cold-start "$IOC" "$DBD" "$TEMPLATE" "$BUILD/cold-start.log"
+timeout 150s perl "$RUNNER" --case temperature-cold-start-reapply "$IOC" "$DBD" "$TEMPLATE" "$BUILD/cold-start-reapply.log"
 timeout 150s perl "$RUNNER" --case temperature-cold-start-values "$IOC" "$DBD" "$TEMPLATE" "$BUILD/cold-start-values.log"
 exit
+```
+
+## Bank settings reported by the unit
+
+The cases `temperature-calibration-reported` and `etc-calibration-reported` start the IOC with the unit off while the fixture holds the field calibration table (the calibration bit, mask 2 of the measurement byte of an E-TC and mask 4 of the base bank byte of a TC32) and, for the TC32, the 50 Hz rejection frequency (mask 2 of the base bank byte). They require `Bank0CalTable` and `Bank0RejectFreq` (`UnitCalTable` for the E-TC) to show an alarm before the first connection, because the driver holds the factory table and 60 Hz until it has asked the unit; to show the field table and 50 Hz with severity 0 after the unit is switched on, with the driver parameters `CAL_TABLE_TYPE` equal to 2 and `REJECT_FREQUENCY` equal to 2; to show an alarm again while the unit is off after a loss; and to show the reported values again when it returns. Run them in the namespace shell of the cases above with the same `TEMPLATE`, `IOC`, `DBD` and `RUNNER`:
+
+```bash
+timeout 100s perl "$RUNNER" --case temperature-calibration-reported "$IOC" "$DBD" "$TEMPLATE" "$BUILD/cal-tc32.log"
+timeout 100s perl "$RUNNER" --case etc-calibration-reported "$IOC" "$DBD" "$TEMPLATE" "$BUILD/cal-etc.log"
 ```
 
 ## E-TC cases
@@ -694,6 +702,8 @@ driver defect.
 | `etc-no-array` | Route only the TC32 through `readTemperatureRuns()` in the poll loop, in a copy of the repository that is built and run | `E-TC channels are read with one request` in `etc-connect` |
 | `etc-no-cal-write` | Let `setBankConfig()` refuse every board but the TC32, in a copy of the repository that is built and run | `E-TC field table written from its record sets the calibration bit and keeps the open detection` in `etc-calibration` |
 | `etc-no-cal-restore` | Never write the saved calibration table in `restoreTemperatureConfig()`, in a copy of the repository that is built and run | `E-TC calibration table is written back after the reconnection` in `etc-calibration-cycle` |
+| `cal-no-readback` | Remove the line `info(asyn:READBACK, "1")` from `measCompTemperatureBank.template` and `measCompTemperatureCalibration.template` in a copy of the whole directory `measCompApp/Db`, and run with `measCompTemperatureIn.template` of that directory copy as `TEMPLATE`, because the IOC reads the other templates from the directory of `TEMPLATE` | `bank setting records show the values that the unit reports at the first connection` in `temperature-calibration-reported` and `etc-calibration-reported` |
+| `cal-no-status` | Remove the two calls of `setBankSettingStatus(asynDisconnected)`, in the constructor and in `disconnect()`, in a copy of the repository that is built and run | `bank setting records show an alarm before the first connection` in `temperature-calibration-reported` and `etc-calibration-reported` |
 | `etc-open-status` | Leave `ERR_OPEN_CONNECTION` out of the call statuses that `readTemperatureRuns()` reads per channel, in a copy of the repository that is built and run | `E-TC open channel reads -9999 and stays valid` in `etc-connect` |
 | `no-cold-junction-read` | Skip the `readColdJunctions()` call in the poll loop | `temperature diagnostics one cold-junction request per poll` in `temperature-diagnostics` |
 | `no-bank-restore` | Do not keep the written rejection frequency and calibration table for the restore after a reconnect | `temperature diagnostics settings are written again after a reconnect that lost them` in `temperature-diagnostics` |

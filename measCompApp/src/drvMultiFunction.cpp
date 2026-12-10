@@ -782,6 +782,7 @@ private:
   asynStatus getEnums(int function, const enumStruct_t *&pEnum, int &numEnums);
   void publishEnums();
   void setInputStatus(asynStatus status);
+  void setBankSettingStatus(asynStatus status);
   void notifyConnection(bool connected);
   bool isConnectionError(int status);
   #ifdef _WIN32
@@ -1080,6 +1081,7 @@ MultiFunction::MultiFunction(const char *portName, const char *uniqueID, int max
   setStringParam(uniqueID_, deviceID_.c_str());
   setStringParam(driverVersion_, DRIVER_VERSION);
   setStringParam(lastErrorMessage_, "Device is not connected");
+  setBankSettingStatus(asynDisconnected);
   setInputStatus(asynDisconnected);
   pasynManager->autoConnect(portUser_, 1);
   lock();
@@ -1471,6 +1473,16 @@ void MultiFunction::setInputStatus(asynStatus status)
   }
 }
 
+// Marks the mains rejection frequency and the calibration table of every channel bank as not connected,
+// so that their records show an alarm until a connection publishes what the device reports.
+void MultiFunction::setBankSettingStatus(asynStatus status)
+{
+  for (int addr=0; addr<MAX_SIGNALS; addr++) {
+    setParamStatus(addr, rejectFrequency_, status);
+    setParamStatus(addr, calTableType_, status);
+  }
+}
+
 void MultiFunction::notifyConnection(bool connected)
 {
   asynUser *user = pasynManager->createAsynUser(0, 0);
@@ -1538,10 +1550,12 @@ int MultiFunction::readTemperatureBankInfo()
       status = ulAIGetConfig(daqDeviceHandle_, AI_CFG_REJECT_FREQ_TYPE, bank, &value);
       if (status) break;
       setIntegerParam(addr, rejectFrequency_, (int)value);
+      setParamStatus(addr, rejectFrequency_, asynSuccess);
     }
     status = ulAIGetConfig(daqDeviceHandle_, AI_CFG_CAL_TABLE_TYPE, bank, &value);
     if (status) break;
     setIntegerParam(addr, calTableType_, (int)value);
+    setParamStatus(addr, calTableType_, asynSuccess);
     for (unsigned int index=0; index<2 && !status; index++) {
       char text[MAX_STRING_SIZE] = "";
       unsigned int length = sizeof(text);
@@ -1640,6 +1654,7 @@ asynStatus MultiFunction::disconnect(asynUser *pasynUser)
   waveDigRunning_ = waveGenRunning_ = 0;
   setIntegerParam(waveDigRun_, 0);
   setIntegerParam(waveGenRun_, 0);
+  setBankSettingStatus(asynDisconnected);
   ULMutex.unlock();
   setInputStatus(asynDisconnected);
   notifyConnection(false);

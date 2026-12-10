@@ -1,35 +1,41 @@
 # Device settings
 record(stringin,"$(P)ModelName") {
+    field(SCAN, "I/O Intr")
     field(PINI, "YES")
     field(DTYP, "asynOctetRead")
     field(INP,  "@asyn($(PORT) 0)MODEL_NAME")
 }
 
 record(longin,"$(P)ModelNumber") {
+    field(SCAN, "I/O Intr")
     field(PINI, "YES")
     field(DTYP, "asynInt32")
     field(INP,  "@asyn($(PORT) 0)MODEL_NUMBER")
 }
 
 record(stringin,"$(P)FirmwareVersion") {
+    field(SCAN, "I/O Intr")
     field(PINI, "YES")
     field(DTYP, "asynOctetRead")
     field(INP,  "@asyn($(PORT) 0)FIRMWARE_VERSION")
 }
 
 record(stringin,"$(P)UniqueID") {
+    field(SCAN, "I/O Intr")
     field(PINI, "YES")
     field(DTYP, "asynOctetRead")
     field(INP,  "@asyn($(PORT) 0)UNIQUE_ID")
 }
 
 record(stringin,"$(P)ULVersion") {
+    field(SCAN, "I/O Intr")
     field(PINI, "YES")
     field(DTYP, "asynOctetRead")
     field(INP,  "@asyn($(PORT) 0)UL_VERSION")
 }
 
 record(stringin,"$(P)DriverVersion") {
+    field(SCAN, "I/O Intr")
     field(PINI, "YES")
     field(DTYP, "asynOctetRead")
     field(INP,  "@asyn($(PORT) 0)DRIVER_VERSION")

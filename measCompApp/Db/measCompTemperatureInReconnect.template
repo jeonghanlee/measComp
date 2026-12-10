@@ -1,11 +1,11 @@
-# Processes the thermocouple type record and the open detection record of one channel again each time the
-# port connects, so that the values of those records reach the device when the IOC started with the device
-# off or when the device lost its configuration. Load it once for each channel with the macros of
-# measCompTemperatureIn.template, P and R, and with ASYNREC, the name of the asyn record of the port
-# (the $(P)$(R) of asynRecord.db loaded for the same port). The asyn record and measCompTemperatureIn.template
-# must be loaded first. The records TCType and OpenTCDetect write the value they hold and do not read
-# the driver. The open detection belongs to a channel bank, so the channels of one bank must hold the
-# same value; the value of the record processed last stays on the device.
+# Processes the thermocouple type, open detection, scale and filter records of one channel again each time
+# the port connects, so that the values of those records reach the driver and the device when the IOC started
+# with the device off or when the device lost its configuration. Load it once for each channel with the
+# macros of measCompTemperatureIn.template, P and R, and with ASYNREC, the name of the asyn record of the
+# port (the $(P)$(R) of asynRecord.db loaded for the same port). The asyn record and
+# measCompTemperatureIn.template must be loaded first. The four records write the value they hold and do
+# not read the driver. The open detection belongs to a channel bank, so the channels of one bank must hold
+# the same value; the value of the record processed last stays on the device.
 record(bi,"$(P)$(R)ConnectTrigger")
 {
     field(INP,  "$(ASYNREC).CNCT CP")
@@ -18,4 +18,6 @@ record(fanout,"$(P)$(R)ConnectReapply")
     field(DISV, "0")
     field(LNK1, "$(P)$(R)TCType")
     field(LNK2, "$(P)$(R)OpenTCDetect")
+    field(LNK3, "$(P)$(R)Scale")
+    field(LNK4, "$(P)$(R)Filter")
 }

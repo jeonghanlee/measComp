@@ -3,7 +3,8 @@
 # P, R (the bank record name, for example Bank0), PORT and ADDR (0 for the base bank, 32 for the
 # expansion bank). The states of the two settings carry the values of the ULDAQ enumerators, 1 and 2.
 # The settings have no PINI, so an IOC start does not write them to the device. The driver restores the
-# last value written after a reconnect and publishes the value the device reports after each connection.
+# last value written after a reconnect and publishes the value the device reports after each
+# connection; the records show an alarm until a connection has published it.
 record(mbbo,"$(P)$(R)RejectFreq")
 {
     field(DTYP, "asynInt32")
@@ -12,6 +13,7 @@ record(mbbo,"$(P)$(R)RejectFreq")
     field(ZRST, "60 Hz")
     field(ONVL, "2")
     field(ONST, "50 Hz")
+    info(asyn:READBACK, "1")
 }
 
 record(mbbo,"$(P)$(R)CalTable")
@@ -22,6 +24,7 @@ record(mbbo,"$(P)$(R)CalTable")
     field(ZRST, "Factory")
     field(ONVL, "2")
     field(ONST, "Field")
+    info(asyn:READBACK, "1")
 }
 
 record(stringin,"$(P)$(R)CalDateFactory")

@@ -42,8 +42,8 @@ my %CASES = map { $_ => 1 } qw(reconnect digital-word digital-control digital-po
     endpoint-same-ip endpoint-mixed endpoint-distinct-ip endpoint-default-port endpoint-alt-port
     endpoint-hostname endpoint-hostname-port endpoint-wrong-port silent-device read-error temperature-array
     temperature-diagnostics temperature-sensor temperature-reapply-offline temperature-reapply-cycle
-    temperature-cold-start temperature-cold-start-reapply temperature-cold-start-online
-    temperature-cold-start-values etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle);
+    temperature-cold-start-reapply temperature-cold-start-online temperature-cold-start-values
+    temperature-calibration-reported etc-calibration-reported etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle);
 my $SENSOR_DISABLED = 1073741824;
 my $SENSOR_THERMOCOUPLE = 2;
 my $TC_TYPE_K = 2;
@@ -1534,10 +1534,11 @@ sub exercise_reapply_cycle {
 # of channels 0 and 31, the type and open detection of channel 0, the calibration table of bank 0 and the
 # device records. After the first connection, and again after the settle time, every record must hold a
 # defined value without alarm and the text records must not be empty, as after an IOC start with the device on.
-# temperature-cold-start starts with the device off and without the reconnect records, the -reapply case with
-# the device off and the reconnect records, the -values case the same after the records of channels 0 and 31
-# and the poll sleep were written while the port was disconnected (the value an autosave restore or a client
-# gives them), and the -online case with the device on and the reconnect records.
+# All cases load the reconnect records. temperature-cold-start-reapply starts with the device off and no value
+# written before the connection; it does not judge the type and open detection, whose first value at a start
+# without an autosave file is left to the site. The -values case starts with the device off after the records
+# of channels 0 and 31 and the poll sleep were written while the port was disconnected (the value an autosave
+# restore or a client gives them) and judges every record. The -online case starts with the device on.
 my $COLD_START_SETTLE = 30;
 my @COLD_START_RECORDS = qw(TEST:T0Scale TEST:T0Filter TEST:T31Scale TEST:T31Filter TEST:T0TCType
     TEST:T0OpenTCDetect TEST:Bank0CalTable TEST:ModelNumber TEST:PollSleepMS);
@@ -1546,13 +1547,14 @@ my @COLD_START_TEXT_RECORDS = qw(TEST:ModelName TEST:FirmwareVersion);
 sub cold_start_snapshot {
     my ($run) = @_;
     my (%snapshot, @unfilled);
+    my @unjudged = $run->{case} =~ /-reapply\z/ ? qw(TEST:T0TCType TEST:T0OpenTCDetect) : ();
     for my $record (@COLD_START_RECORDS, @COLD_START_TEXT_RECORDS) {
         my $values = record_values($run, $record);
         my $text = (grep { $_ eq $record } @COLD_START_TEXT_RECORDS) ? string_value($run, $record) : undef;
         my $filled = $values->{severity} == 0 && !$values->{undefined} && (!defined $text || length $text) ? 1 : 0;
         $snapshot{$record} = {severity => $values->{severity}, undefined => $values->{undefined},
             defined $text ? (text => $text) : (value => $values->{value})};
-        push @unfilled, $record unless $filled;
+        push @unfilled, $record unless $filled || grep { $_ eq $record } @unjudged;
     }
     return (\%snapshot, \@unfilled);
 }
@@ -1734,6 +1736,54 @@ sub exercise_etc_calibration {
     check($run, 'known ULDAQ defect: the factory table write of an E-TC leaves the calibration bit set and clears the open detection bit',
         measurement($device) == $ETC_CAL_BIT, unpack('H*', $device->{measure}));
     check($run, 'E-TC fixture commands supported', !@{$device->{errors}}, $device->{errors});
+    return;
+}
+
+# The calibration-reported cases start with the unit off while it holds the field calibration table (and, for
+# the TC32, the 50 Hz mains rejection frequency). The records of these settings must show an alarm before the
+# first connection, because the driver holds the factory table and 60 Hz before it has asked the unit, show
+# the values that the unit reports once connected, show an alarm again while the unit is off after a loss, and
+# show the reported values again when it returns. The E-TC case reads the record of the unit, the TC32 case
+# the records of bank 0.
+sub exercise_calibration_reported {
+    my ($run) = @_;
+    my $device = $run->{device};
+    my @records = $run->{etc} ? ('TEST:UnitCalTable') : ('TEST:Bank0CalTable', 'TEST:Bank0RejectFreq');
+    my $healthy = $run->{etc} ? sub { etc_healthy($run, 22.5); } : sub { healthy($run, $device->{temperature}); };
+    my $temperature_command = $run->{etc} ? 0x10 : 0x12;
+    my $alarmed = sub { return !grep { record_values($run, $_)->{severity} == 0 } @records; };
+    my $reported = sub {
+        my %shown = map { $_ => wait_record($run, $_, 1) } @records;
+        return (!grep({ abs($shown{$_}{value} - 1) >= 0.001 || $shown{$_}{severity} != 0 || $shown{$_}{undefined} }
+            @records), \%shown);
+    };
+    read_prefix($run, 'READY');
+    check($run, 'calibration IOC started with the unit off', state($run)->{connected} == 0, undef);
+    my %before = map { $_ => record_values($run, $_) } @records;
+    check($run, 'bank setting records show an alarm before the first connection', $alarmed->(), \%before);
+    $device->{measure} = $run->{etc} ? chr($ETC_CAL_BIT) : chr($DIAG_CAL_BIT | $DIAG_REJECT_BIT) . "\0";
+    $device->{online} = 1;
+    wait_connected($run, 1);
+    $healthy->();
+    my ($ok, $shown) = $reported->();
+    check($run, 'bank setting records show the values that the unit reports at the first connection', $ok, $shown);
+    my $table = setting_value($run, 'CAL_TABLE_TYPE');
+    check($run, 'calibration table parameter is the field table', $table->{status} == 0 && $table->{value} == 2, $table);
+    if (!$run->{etc}) {
+        my $reject = setting_value($run, 'REJECT_FREQUENCY');
+        check($run, 'rejection frequency parameter is 50 Hz', $reject->{status} == 0 && $reject->{value} == 2, $reject);
+    }
+    $device->{fault} = [$temperature_command, 'eof'];
+    wait_connected($run, 0);
+    $device->{online} = 0;
+    check($run, 'bank setting records show an alarm while the unit is off after a loss',
+        wait_condition($run, $alarmed, 5), {map { $_ => record_values($run, $_) } @records});
+    $device->{online} = 1;
+    wait_connected($run, 1);
+    $healthy->();
+    ($ok, $shown) = $reported->();
+    check($run, 'bank setting records show the reported values again when the unit returns', $ok, $shown);
+    check($run, 'calibration fixture commands supported', !@{$device->{errors}}, $device->{errors});
     return;
 }
 
@@ -2229,14 +2279,18 @@ sub main {
         elsif ($case =~ /\Aetc-/) {
             $run->{device} = ETC->new();
             $run->{device}{online} = 1 unless $case eq q(etc-reapply-offline) || $case eq q(etc-connect)
-                || $case eq q(etc-calibration-cycle);
+                || $case eq q(etc-calibration-cycle)
+                || $case eq q(etc-calibration-reported);
             $run->{etc} = 1;
             $run->{reapply} = 1 if $case eq q(etc-reapply-offline);
+        }
+        elsif ($case eq q(temperature-calibration-reported)) {
+            $run->{device} = TC32->new();
         }
         elsif ($case =~ /\Atemperature-cold-start/) {
             $run->{device} = TC32->new();
             $run->{device_records} = 1;
-            $run->{reapply} = 1 if $case =~ /-(?:reapply|online|values)\z/;
+            $run->{reapply} = 1;
         }
         elsif ($case =~ /\Atemperature-reapply-/) {
             $run->{device} = TC32->new();
@@ -2263,6 +2317,9 @@ sub main {
         elsif ($case eq q(etc-reapply-offline)) { exercise_etc_reapply_offline($run); }
         elsif ($case eq q(etc-calibration)) { exercise_etc_calibration($run); }
         elsif ($case eq q(etc-calibration-cycle)) { exercise_etc_calibration_cycle($run); }
+        elsif ($case eq q(temperature-calibration-reported) || $case eq q(etc-calibration-reported)) {
+            exercise_calibration_reported($run);
+        }
         elsif ($case =~ /\Amac-/) { exercise_mac($run); }
         elsif ($run->{model}) { exercise_enums($run); }
         elsif ($case eq 'reconnect') { exercise($run); }

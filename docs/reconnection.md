@@ -48,14 +48,22 @@ successful write to any channel in a bank determines that bank's restored value.
 Temperature scale and filter remain in the driver's parameter cache.
 Writes attempted while disconnected are rejected, not queued for later replay.
 If the IOC starts offline, reapply its output configuration after connection;
-failed startup PINI writes are not automatically replayed. For the thermocouple type
-and open detection of a network TC32, `measCompTemperatureInReconnect.template`, loaded once
-for each channel with the asyn record of the port, processes the records `TCType` and
-`OpenTCDetect` again at every connection, so the values of those records reach the device
-after an IOC start with the device off; the records write the value they hold. The open
+failed startup PINI writes are not automatically replayed by the driver. For the thermocouple type,
+open detection, scale and filter of a network TC32, `measCompTemperatureInReconnect.template`, loaded once
+for each channel with the asyn record of the port, processes the records `TCType`, `OpenTCDetect`,
+`Scale` and `Filter` again at every connection, so the values of those records reach the driver and the
+device after an IOC start with the device off; the records write the value they hold. The record
+`PollSleepMS` of a port is processed again at every connection by `measCompDeviceReconnect.template`,
+loaded once for each port with the same asyn record. The open
 detection belongs to a bank, so the channels of a bank must hold the same value. The macros and the
 load order are described in the header of the template and in the thermocouple settings paragraph of
-the user documentation. Waveform acquisition
+the user documentation. A site record that follows the value of `Scale` through a
+channel-process link (`CP` or `CPP`), as a site database that converts limits with the
+scale does, sees `Scale` go from INVALID to NO_ALARM at the first connection of an IOC
+started with the device off, and a conversion that disables its record on an alarm
+change disables it for a few seconds at that connection; the shipped templates have no
+such link, and a recovery after a loss does not show it, because `Scale` is already
+without alarm then. Waveform acquisition
 and generation are marked stopped; output commands are not automatically replayed.
 
 ## Analog enum initialization
@@ -267,7 +275,10 @@ E-TC".
   byte of its bank, beside the open thermocouple detection, and the driver
   changes only its own bit. Within one IOC run the last value written is written
   again after a reconnect, and the value the device reports is published after
-  every connection. The base bank is the channels 0 to 31 (address 0) and the
+  every connection. The two records follow that published value (they carry the asyn readback), and
+  they show an alarm before the first connection and while the device is not
+  connected, because the driver holds the 60 Hz and factory-table defaults until it
+  has asked the device. The base bank is the channels 0 to 31 (address 0) and the
   expansion bank the channels from 32 (address 32), the split that the open
   thermocouple detection uses; no record is provided for the expansion bank,
   whose code path has not been exercised.
@@ -291,7 +302,10 @@ whole unit and no rejection frequency. `ETC.substitutions` loads
 `UnitCalDateFactory` and `UnitCalDateField`. The dates are shown as for a TC32.
 The driver publishes what the unit reports after each connection, after it
 has written back the table written before the connection, so a unit that
-lost its configuration in a power-off holds the same table again. A write of the
+lost its configuration in a power-off holds the same table again. The record
+carries the asyn readback and follows that published value; it shows an alarm before
+the first connection and while the unit is not connected, because the driver holds the
+factory table until it has asked the unit. A write of the
 asyn parameter `REJECT_FREQUENCY` to an E-TC, which has no record for it, is
 refused with the message "The rejection frequency needs a network TC32".
 

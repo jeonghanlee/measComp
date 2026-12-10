@@ -93,7 +93,8 @@ static int writeDigital(const char *parameter, unsigned int value, unsigned int 
 
 // Loads the records of an E-TC: the temperature records of the 8 channels, the calibration table and
 // calibration dates of the unit and, with RECONNECT_REAPPLY set, the asyn record of the port and the
-// records that process the type and open detection records of every channel again at a connection.
+// records that process the type, open detection, scale and filter records of every channel again at a
+// connection.
 static int loadEtc(const char *inputTemplate)
 {
     std::string directory(inputTemplate);
@@ -386,9 +387,10 @@ int main(int argc, char **argv)
         }
         if (secondPort && dbLoadRecords(argv[2], "P=TEST:,R=B0,PORT=DAQ2,ADDR=0,SCAN=I/O Intr,PREC=3")) return 6;
 #ifdef RECONNECT_ASYN_DB
-        // With RECONNECT_REAPPLY set, the asyn record of the port and the records that process the type and
-        // open detection records of all 32 channels again at a connection are loaded, after the temperature
-        // records of every channel.
+        // With RECONNECT_REAPPLY set, the asyn record of the port and the records that process the type, open
+        // detection, scale and filter records of all 32 channels again at a connection are loaded, after the
+        // temperature records of every channel, and with RECONNECT_DEVICE also the record that processes the
+        // poll sleep record of the port again.
         if (std::getenv("RECONNECT_REAPPLY")) {
             std::string reapplyTemplate = directory + "measCompTemperatureInReconnect.template";
             if (dbLoadRecords(RECONNECT_ASYN_DB, "P=TEST:,R=asyn,PORT=DAQ,ADDR=0,IMAX=80,OMAX=80")) return 6;
@@ -402,6 +404,10 @@ int main(int argc, char **argv)
                 std::snprintf(macros, sizeof(macros), "P=TEST:,R=T%d,PORT=DAQ,ADDR=%d,ASYNREC=TEST:asyn",
                     channel, channel);
                 if (dbLoadRecords(reapplyTemplate.c_str(), macros)) return 6;
+            }
+            if (std::getenv("RECONNECT_DEVICE")) {
+                std::string deviceReapply = directory + "measCompDeviceReconnect.template";
+                if (dbLoadRecords(deviceReapply.c_str(), "P=TEST:,PORT=DAQ,ASYNREC=TEST:asyn")) return 6;
             }
         }
 #endif

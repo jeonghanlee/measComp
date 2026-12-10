@@ -1,0 +1,17 @@
+# Processes the poll sleep record of the port again each time the port connects, so that the value of the
+# record reaches the driver when the IOC started with the device off. Load it once for each port with the
+# macros of measCompDevice.template, P and PORT, and with ASYNREC, the name of the asyn record of the port
+# (the $(P)$(R) of asynRecord.db loaded for the same port). The asyn record and measCompDevice.template
+# must be loaded first. The record PollSleepMS writes the value it holds and does not read the driver.
+record(bi,"$(P)DeviceConnectTrigger")
+{
+    field(INP,  "$(ASYNREC).CNCT CP")
+    field(FLNK, "$(P)DeviceConnectReapply")
+}
+
+record(fanout,"$(P)DeviceConnectReapply")
+{
+    field(SDIS, "$(ASYNREC).CNCT NPP")
+    field(DISV, "0")
+    field(LNK1, "$(P)PollSleepMS")
+}
