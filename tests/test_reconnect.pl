@@ -3,7 +3,7 @@ use strict;
 use warnings;
 
 use Errno qw(EINTR);
-use File::Basename qw(dirname);
+use File::Basename qw(basename dirname);
 use File::Spec;
 use FindBin qw($RealBin);
 use lib $RealBin;
@@ -43,6 +43,8 @@ my %CASES = map { $_ => 1 } qw(reconnect digital-word digital-control digital-po
     endpoint-hostname endpoint-hostname-port endpoint-wrong-port silent-device read-error temperature-array
     temperature-diagnostics temperature-sensor temperature-reapply-offline temperature-reapply-cycle
     temperature-cold-start-reapply temperature-cold-start-online temperature-cold-start-values
+    temperature-first-start-on temperature-first-start-on-reapply temperature-first-start-off-reapply
+    temperature-first-start-default
     temperature-calibration-reported etc-calibration-reported etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle);
 my $SENSOR_DISABLED = 1073741824;
 my $SENSOR_THERMOCOUPLE = 2;
@@ -1530,6 +1532,68 @@ sub exercise_reapply_cycle {
     return;
 }
 
+# The first-start cases start the IOC without an autosave file against a TC32 that holds type T on every
+# channel and open detection disabled. Three cases load a copy of the template directory in which the database
+# gives TCType type K and OpenTCDetect Enable: the unit on at the IOC start with and without the reconnect
+# records, and the unit off with the reconnect records, which alone write the records again at the first
+# connection. The unit must then hold type K and detection enabled, and the records must hold those values
+# without alarm. temperature-first-start-default loads the shipped templates, whose default is type J and
+# detection disabled, with the unit on and the reconnect records; the unit must then hold type J and detection
+# disabled, the values the database gives.
+sub first_start_template {
+    my ($template, $log_path) = @_;
+    my $source = dirname($template);
+    my $target = "$log_path.db";
+    mkdir $target or die "$target: $!\n" unless -d $target;
+    opendir(my $dir, $source) or die "$source: $!\n";
+    for my $name (grep { /\.template\z/ } readdir $dir) {
+        open(my $in, '<', File::Spec->catfile($source, $name)) or die "$name: $!\n";
+        my $text = do { local $/; <$in> };
+        close($in) or die "$name: close: $!\n";
+        if ($name eq basename($template)) {
+            for my $record (qw(TCType OpenTCDetect)) {
+                $text =~ s/(record\((?:mbbo|bo),"\$\(P\)\$\(R\)$record"\)\n\{\n(?:    field\([^\n]*\n)*?)    field\(VAL,  "0"\)/$1    field(VAL,  "1")/
+                    or die "$name: no default value for $record\n";
+            }
+        }
+        open(my $out, '>', File::Spec->catfile($target, $name)) or die "$target/$name: $!\n";
+        print $out $text or die "$target/$name: $!\n";
+        close($out) or die "$target/$name: close: $!\n";
+    }
+    closedir($dir);
+    return File::Spec->catfile($target, basename($template));
+}
+
+sub exercise_first_start {
+    my ($run) = @_;
+    my $device = $run->{device};
+    my $database = $run->{case} ne 'temperature-first-start-default';
+    my ($type, $detect) = $database ? (2, 0) : (1, 1);
+    read_prefix($run, 'READY');
+    if (!$device->{online}) {
+        check($run, 'first start IOC started with the unit off', state($run)->{connected} == 0, undef);
+        $device->{online} = 1;
+        wait_connected($run, 1);
+    }
+    healthy($run, $device->{temperature});
+    pause($run, 3);
+    # Without the reconnect records the test IOC loads the records of channels 0, 1, 2 and 31 only.
+    my @channels = $run->{reapply} ? (0 .. 31) : (0, 1, 2, 31);
+    my @types = map { ord(substr($device->{types}, $_, 1)) } @channels;
+    my $unit = {channels => join(',', @channels), types => join(',', @types), measure => unpack('H*', $device->{measure})};
+    check($run, 'first start unit holds the type the database gives on the channels that have records',
+        !grep({ $_ != $type } @types), $unit);
+    check($run, 'first start unit holds the open detection the database gives on bank 0',
+        (ord(substr($device->{measure}, 0, 1)) & 1) == $detect, $unit);
+    my %records = map { $_ => record_values($run, $_) } qw(TEST:T0TCType TEST:T0OpenTCDetect);
+    check($run, 'first start type and open detection records hold the database values without alarm',
+        abs($records{'TEST:T0TCType'}{value} - ($database ? 1 : 0)) < 0.001
+        && abs($records{'TEST:T0OpenTCDetect'}{value} - ($database ? 1 : 0)) < 0.001
+        && !grep({ $records{$_}{severity} != 0 || $records{$_}{undefined} } keys %records), \%records);
+    check($run, 'first start fixture commands supported', !@{$device->{errors}}, $device->{errors});
+    return;
+}
+
 # The cold-start cases check the records that are processed once at the start of the IOC: the scale and filter
 # of channels 0 and 31, the type and open detection of channel 0, the calibration table of bank 0 and the
 # device records. After the first connection, and again after the settle time, every record must hold a
@@ -2287,6 +2351,14 @@ sub main {
         elsif ($case eq q(temperature-calibration-reported)) {
             $run->{device} = TC32->new();
         }
+        elsif ($case =~ /\Atemperature-first-start-/) {
+            $run->{device} = TC32->new();
+            $run->{device}{types} = chr(3) x 64;
+            $run->{device}{measure} = "\x01\0";
+            $run->{device}{online} = 1 unless $case =~ /-off/;
+            $run->{reapply} = 1 if $case =~ /-(?:reapply|default)\z/;
+            $template = first_start_template($template, $log_path) unless $case eq q(temperature-first-start-default);
+        }
         elsif ($case =~ /\Atemperature-cold-start/) {
             $run->{device} = TC32->new();
             $run->{device_records} = 1;
@@ -2311,6 +2383,7 @@ sub main {
         elsif ($case eq 'temperature-sensor') { exercise_sensor($run); }
         elsif ($case eq 'temperature-reapply-offline') { exercise_reapply_offline($run); }
         elsif ($case eq 'temperature-reapply-cycle') { exercise_reapply_cycle($run); }
+        elsif ($case =~ /\Atemperature-first-start-/) { exercise_first_start($run); }
         elsif ($case =~ /\Atemperature-cold-start/) { exercise_cold_start($run); }
         elsif ($case eq q(etc-connect)) { exercise_etc_connect($run); }
         elsif ($case eq q(etc-sensor)) { exercise_etc_sensor($run); }

@@ -867,7 +867,13 @@ those records reach a TC-32 that was off when the IOC started or that lost its c
 it once for each channel after measCompTemperatureIn.template, with the same P and R and with ASYNREC,
 the name of the asyn record of the port, which must be loaded before it from $(ASYN)/db/asynRecord.db
 with the same PORT. The records write the value they hold and do not read the driver. The open
-detection belongs to a bank of channels, so the channels of a bank must hold the same value.
+detection belongs to a bank of channels, so the channels of a bank must hold the same value. At the
+IOC start TCType and OpenTCDetect keep the value of their VAL field, Type J and detection disabled in
+the shipped template, whether or not the device is connected, because the driver holds no value for
+them before the first write; the start write sends that value to a connected device, and
+measCompTemperatureInReconnect.template sends it to a device that connects later. Set the values of a
+site in its database. An autosave restore replaces that value with the last value written while the IOC
+ran.
 
 .. cssclass:: table-bordered table-striped table-hover
 .. list-table::

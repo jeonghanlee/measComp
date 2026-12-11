@@ -47,6 +47,11 @@ TC32 open detection is stored per 32-channel bank, so the last
 successful write to any channel in a bank determines that bank's restored value.
 Temperature scale and filter remain in the driver's parameter cache.
 Writes attempted while disconnected are rejected, not queued for later replay.
+The driver holds no thermocouple type and no open detection before the first write, so the start
+read of asyn device support fails for those parameters and the records `TCType` and `OpenTCDetect`
+keep the value the database gives them, whether the device is connected at the IOC start or not; the
+start write sends it to a connected device, and only the reconnect records send it to a device that
+connects later.
 If the IOC starts offline, reapply its output configuration after connection;
 failed startup PINI writes are not automatically replayed by the driver. For the thermocouple type,
 open detection, scale and filter of a network TC32, `measCompTemperatureInReconnect.template`, loaded once
