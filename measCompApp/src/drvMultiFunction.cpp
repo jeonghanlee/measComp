@@ -1061,10 +1061,8 @@ MultiFunction::MultiFunction(const char *portName, const char *uniqueID, int max
   aiInputMode_ = AI_SINGLE_ENDED;
   #endif
   for (i=0; i<MAX_SIGNALS; i++) {
-    setIntegerParam(i, thermocoupleType_, TC_TYPE_J);
     setIntegerParam(i, temperatureScale_, CELSIUS);
     setIntegerParam(i, temperatureFilter_, 0);
-    setIntegerParam(i, thermocoupleOpenDetect_, 0);
     setDoubleParam(i, temperatureInValue_, epicsNAN);
     setDoubleParam(i, coldJunctionValue_, epicsNAN);
     // The rejection frequency and the calibration table start at the first state of their records, 60 Hz
@@ -2502,16 +2500,17 @@ asynStatus MultiFunction::writeInt32(asynUser *pasynUser, epicsInt32 value)
     if (value == AI_CHAN_TYPE_TC) {
       int ival;
       // Set the TC type.  Note that the enums for thermocouple types are the same on Windows and Linux
-      getIntegerParam(addr, thermocoupleType_, &ival);
-      #ifdef _WIN32
-        status = cbSetConfig(BOARDINFO, boardNum_, addr, BICHANTCTYPE, ival);
-      #else
-        status = ulAISetConfig(daqDeviceHandle_, AI_CFG_CHAN_TC_TYPE, addr, ival);
-      #endif
-      reportError(status, functionName, "Set thermocouple type");
+      if (getIntegerParam(addr, thermocoupleType_, &ival) == asynSuccess) {
+        #ifdef _WIN32
+          status = cbSetConfig(BOARDINFO, boardNum_, addr, BICHANTCTYPE, ival);
+        #else
+          status = ulAISetConfig(daqDeviceHandle_, AI_CFG_CHAN_TC_TYPE, addr, ival);
+        #endif
+        reportError(status, functionName, "Set thermocouple type");
+      }
       // Set open thermocouple detection
-      getIntegerParam(addr, thermocoupleOpenDetect_, &ival);
-      setOpenThermocoupleDetect(addr, ival);
+      if (getIntegerParam(addr, thermocoupleOpenDetect_, &ival) == asynSuccess)
+        setOpenThermocoupleDetect(addr, ival);
     }
   }
 
