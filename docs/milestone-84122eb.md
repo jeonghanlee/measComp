@@ -7,7 +7,7 @@ Canonical branch or ref: site
 Git upstream: origin/site
 Remote tracker: none; GitHub milestone 2 of jeonghanlee/measComp, "Network thermocouple acquisition", is closed (2026-12-08), and issue [#16](https://github.com/jeonghanlee/measComp/issues/16) of row M4 is open with no milestone
 
-Next session entry point: Open `docs/milestone-84122eb.md` row M6 (the first value of the thermocouple type and open detection at a start without an autosave file) and ask the owner for its decision; the other decisions that wait are the shape of the E-TC cold-junction records (M3) and the rank of each open Backlog row. The release tally of `## Milestone` is one row, Complete, and no row of it is open. The branch `site` holds the cold-start fix and the ULDAQ link of the support library since the merge commits a174f28 and 8963799 (2026-12-10); 8963799 is the first head with both; it was sent on 2026-12-10 to the EPICS-env session of the office host, with no confirmation of receipt, and is still to be sent to the lab EPICS-env session, which builds the lab tree; whether its measComp pin (now f95e8a3) moves is the decision of that session's owner.
+Next session entry point: Open `docs/milestone-84122eb.md` row M6, In progress on the branch `fix-tc-type-default` as commit a4c356b: repeat T1 and T2 on that commit, correct the body of issue #17, and ask the owner about the merge into `site` and a real-unit check; the decisions that wait are the shape of the E-TC cold-junction records (M3) and the rank of each open Backlog row. The release tally of `## Milestone` is two rows, one Complete and one In progress. The branch `site` holds the cold-start fix and the ULDAQ link of the support library since the merge commits a174f28 and 8963799 (2026-12-10); 8963799 is the first head with both; it was sent on 2026-12-10 to the EPICS-env session of the office host, with no confirmation of receipt, and is still to be sent to the lab EPICS-env session, which builds the lab tree; whether its measComp pin (now f95e8a3) moves is the decision of that session's owner.
 
 ## Scope
 
@@ -24,8 +24,15 @@ The common integration environment is Linux with the real measComp driver, EPICS
 | ID | Work unit | Type | Status | Ready | Deps | Done when / Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | M1 | Scale, Filter and device information records empty after a start with the unit off | Carry-forward | Complete | No | | After an IOC start with the unit off, with the reconnect records loaded, the Scale, Filter, PollSleepMS, device information and calibration table records are valid and filled after the first connection without an IOC restart, on the real TC-32 and E-TC, and the fix is merged into `site`; the cause is found by the fixture cases of commit 82aca99 and the fix is commits ee5428e and bd6694c, merged into `site` as a174f28, which pass their fixture cases (T3, T4, T6); the real-unit check passed on ee5428e (T2, tcmd commit 30a9ce5) and on bd6694c for the E-TC `UnitCalTable` (T5, tcmd commit c65c45c), and is not run for the TC-32 bank records or a unit holding the field table, which the owner accepted on 2026-12-10; observed on the real TC-32 and E-TC on 2026-12-07; [detail](#m1---scale-filter-and-device-information-records-empty-after-a-start-with-the-unit-off) |
+| M6 | First value of the thermocouple type and open detection at a start without an autosave file | Carry-forward | In progress | No | | At an IOC start without an autosave file the unit receives the type and open detection the database gives `TCType` and `OpenTCDetect`, with the unit on or off at the start, and the fix is merged into `site`; the driver holds no default for the two parameters and the template gives type J and detection disabled, on the branch `fix-tc-type-default` as commit a4c356b, whose fixture cases pass and fail on the prior driver (T1, T2); a first start on the real TC-32 changed type K to J on 2026-12-07; issue #17; [detail](#m6---first-value-of-the-thermocouple-type-and-open-detection-at-a-start-without-an-autosave-file) |
 
-Current status: one Complete.
+Current status: one Complete, one In progress.
+
+### Assignment History
+
+| Work Identity | From Canonical | To Canonical | Target Commit | Authority Moved At |
+| --- | --- | --- | --- | --- |
+| 84122eb / M6 (M6) | site, `docs/milestone-84122eb.md`, `## Backlog` | site, `docs/milestone-84122eb.md`, `## Milestone` | this synchronization commit | this synchronization commit |
 
 ### Milestone Details
 
@@ -114,9 +121,78 @@ Observed Labels: none
 Observed Milestone: none
 Last Compared: never
 
+#### M6 - First Value Of The Thermocouple Type And Open Detection At A Start Without An Autosave File
+
+Origin: 84122eb / M6
+Identity History: none
+GitHub Issue: [#17](https://github.com/jeonghanlee/measComp/issues/17)
+Status: In progress
+
+##### Summary
+
+At iocInit asyn device support reads the value of an output record from the driver (`initMbbo` of `devAsynInt32.c`, asyn 4.46.0) and, when the read succeeds, replaces the value the database gives the record. The driver constructor stored type J and open detection disabled for every channel, so with the unit on at the IOC start the records `TCType` and `OpenTCDetect` took J and disabled and wrote them to the unit, whatever the database gave; with the unit off the read failed and the records kept the database value. The tcmd session observed on 2026-12-07 that the first start on the real TC-32 changed a unit that held type K to type J, one channel at a time; the fixture shows the same on the TC32 with and without the reconnect records.
+
+##### Scope
+
+The driver holds no value for the thermocouple type and the open detection before the first write, so the start read fails and the records keep their database value; the analog input type write that selects a thermocouple sends the stored type and detection only when they are defined. `measCompTemperatureIn.template` gives `TCType` and `OpenTCDetect` the value 0 and an undefined state of 0 (type J, detection disabled), so a database that sets nothing has a defined value. `tests/README.md`, `docs/reconnection.md` and the user documentation describe the start value.
+
+Out of scope: reading the type from the unit as the start value; a start with the unit off without the reconnect records, which the reconnect records of row M4 cover; the repeated writes (row M7); the autosave handling of the IOC.
+
+##### Completion Criteria
+
+- With no autosave file and a database that gives type K and detection enabled, the unit holds type K and detection enabled after an IOC start with the unit on (with and without the reconnect records) and with the unit off (with the reconnect records), and the cases with the unit on fail on the prior driver.
+- With the shipped template the unit gets type J and detection disabled, and the records are defined without alarm.
+- The existing fixture cases pass.
+- The fix is merged into `site`.
+
+##### Dependencies And Decisions
+
+- Decision Date: 2026-12-08. The owner chose to register this observation as a backlog row with the priority undecided.
+- Decision Date: 2026-12-10. The owner set the principle: the value the IOC gives is the value of the device, and autosave only carries values changed while the IOC ran; the fix must not depend on autosave. A driver default of type K was set aside because it fits only the units of one site. The owner directed the fix that leaves the two parameters undefined in the driver, the issue #17 and the start of the work, and the row moved to `## Milestone`.
+- Whether the tcmd session runs a real-unit check on this fix is not decided.
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none
+Implementation Authorization: 2026-12-10, the owner directed the fix on a branch
+Superseded Plan Artifacts: none
+
+1. Leave the type and open detection undefined in the driver constructor, guard the two reads of the analog input type write, and give the two records a default in `measCompTemperatureIn.template`; done by commit a4c356b on the branch `fix-tc-type-default`.
+2. Add the fixture cases `temperature-first-start-on`, `-on-reapply`, `-off-reapply` and `-default` to `tests/test_reconnect.pl` and describe the start value in `tests/README.md`, `docs/reconnection.md` and `docs/source/measCompMultiFunctionDoc.rst`; done by the same commit.
+3. The owner decides when the branch is merged into `site`.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Run the four `temperature-first-start` cases on the fix and on the prior driver: the TC32 fixture holds type T and detection disabled, the IOC starts without an autosave file, and the database gives type K and Enable, or the shipped template for `-default`. | Common integration environment with the TC32 fixture | On the fix every case passes; on the prior driver `-on` and `-on-reapply` fail at the type check. |
+| T2 | Regression | Run the 18 existing cases of `tests/test_reconnect.pl` on the fix. | Common integration environment with the TC32 and E-TC fixtures | Every case passes. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | 2026-12-10T22:46Z-22:47Z | Working tree of the branch `fix-tc-type-default` on 5959b73, not committed; prior driver 5959b73; EPICS Base 7.0.10, asyn 4.46.0, ULDAQ 5bf26d9 | Pass: on the fix the four cases pass, 17 checks; on the prior driver `-on` and `-on-reapply` fail at the type check (type J on the channels with records, detection disabled), and `-off-reapply` and `-default` pass | Runner output of each case; to be repeated on the commit |
+| T2 | 2026-12-10T22:38Z-22:46Z | Same working tree | Pass: 18 cases, 172 checks, 0 failed | Runner output of each case; to be repeated on the commit |
+
+##### Closure Evidence
+
+- Not closed.
+
+##### GitHub Projection
+
+Title: Write the database thermocouple settings at an IOC start, not the driver defaults
+Labels: bug
+GitHub Milestone: none
+Observed State: OPEN
+Observed Labels: bug
+Observed Milestone: none
+Last Compared: 2026-12-10T22:35:47Z
+
 ## Backlog
 
-Backlog rows are unassigned, use the same schema, and are excluded from the release tally. Six rows are Open, and their priority is undecided except where a row says otherwise; M8 is Complete.
+Backlog rows are unassigned, use the same schema, and are excluded from the release tally. Five rows are Open, and their priority is undecided except where a row says otherwise; M8 is Complete.
 
 ### Work
 
@@ -126,7 +202,6 @@ Backlog rows are unassigned, use the same schema, and are excluded from the rele
 | M3 | E-TC array read | Carry-forward | Open | No | | The E-TC reads its channels with one request per poll and exposes its cold-junction temperatures, calibration table and calibration dates, verified with an E-TC protocol fixture and on a real E-TC; the array read and the calibration records are implemented (commit 250828a) and pass the fixture cases, the cold-junction records wait for the owner to decide their shape, the real-E-TC check of this code waits for its installation, and the priority is low; [detail](#m3---e-tc-array-read) |
 | M4 | Thermocouple settings not sent after a sensor change or an offline start | Carry-forward | Open | No | | After a channel is set to disabled and back to a thermocouple input, and after an IOC start with the unit off, the driver sends the thermocouple type and open-detect setting to the unit, or the owner records that it need not, verified by reading the type back from the unit; priority undecided, the first remedy (the type sent again after the sensor write) is in commit 8729a11, and the second remedy (a template with the asyn record of the port) is in commit 322bc8e and passes its fixture cases; issue #16; [detail](#m4---thermocouple-settings-not-sent-after-a-sensor-change-or-an-offline-start) |
 | M5 | Long power-off of the TC-32 on hardware | Carry-forward | Open | No | | A power-off of the TC-32 of several hours with the IOC running is observed, with the retry intervals, the process size and the recovery recorded, or the owner records that it need not; the 60-second cap stays unverified until an attempt lasts longer than 6 seconds; [detail](#m5---long-power-off-of-the-tc-32-on-hardware) |
-| M6 | First value of the thermocouple type and open detection at a start without an autosave file | Carry-forward | Open | No | | The owner decides whether the driver changes the first value of these two parameters (type J and open detection disabled today) or the sites keep carrying the value in their database or autosave file; priority undecided; observed on the real TC-32 and E-TC on 2026-12-07; [detail](#m6---first-value-of-the-thermocouple-type-and-open-detection-at-a-start-without-an-autosave-file) |
 | M7 | Repeated writes of the type and open detection at a start and at a recovery | Carry-forward | Open | No | | The number of type and open-detection writes at an IOC start and at a recovery is reduced, or the owner records that the repeated writes of the same values need not be reduced; priority undecided; counted on the real TC-32 on 2026-12-07; [detail](#m7---repeated-writes-of-the-type-and-open-detection-at-a-start-and-at-a-recovery) |
 | M8 | Support library records its ULDAQ dependency | Carry-forward | Complete | No | | The library built from the upstream Makefile lists libuldaq as needed, with `ULDAQ_DIR` defined and undefined; the owner chose to carry it in the upstream Makefile (option A, 2026-12-09) and the change, commit 484d00d, is merged into `site` as 8963799; observed in a scratch build of tcmd on 2026-12-09; [detail](#m8---support-library-records-its-uldaq-dependency) |
 
@@ -398,66 +473,6 @@ Superseded Plan Artifacts: none
 ##### Closure Evidence
 
 - Not run: the 2026-12-04 run of the session that has the device kept the unit powered during its longest outage and did not test a power-off of hours (reported by that session).
-
-##### GitHub Projection
-
-Title: none
-Labels: none
-GitHub Milestone: none
-Observed State: none
-Observed Labels: none
-Observed Milestone: none
-Last Compared: never
-
-#### M6 - First Value Of The Thermocouple Type And Open Detection At A Start Without An Autosave File
-
-Origin: 84122eb / M6
-Identity History: none
-GitHub Issue: none
-Status: Open
-
-##### Summary
-
-With an empty autosave directory the driver constructor gives every channel the thermocouple type J and open detection disabled (`measCompApp/src/drvMultiFunction.cpp` lines 1063 and 1066, read 2026-12-08), and an asyn output record takes its first value from the driver parameter. A site database whose record has PINI therefore writes type J to the unit at the first start. The tcmd session observed on 2026-12-07 that the first start on the real TC-32 changed a unit that held type K to type J, one channel at a time, and reported that the first start on the real E-TC writes type J to a unit that already held J; its site template avoids the open detection case with a second record that writes Enable once. The first-start write was not run on an E-TC in this repository.
-
-##### Scope
-
-Decide whether the driver changes the first value of the thermocouple type and the open detection (a default for each port, or the value read from the unit at the first connection), or the sites keep carrying the value in their database or autosave file.
-
-Out of scope: the type sent again after a sensor change or an offline start (row M4), and the autosave handling of the IOC.
-
-##### Completion Criteria
-
-- The owner decides, and the row is then moved to Not started, Deferred or retired with a dated decision.
-
-##### Dependencies And Decisions
-
-- Decision Date: 2026-12-08. The owner chose to register this observation as a backlog row with the priority undecided.
-
-##### Implementation Plan
-
-Plan Status: draft
-Plan Acceptance: none
-Implementation Authorization: none
-Superseded Plan Artifacts: none
-
-1. Decide first; no implementation until the owner moves the row.
-
-##### Test Plan
-
-| Label | Layer | Method | Environment | Expected Result |
-| --- | --- | --- | --- | --- |
-| T1 | Integration | Start the test IOC with an empty autosave directory against a fixture unit that holds type K and open detection enabled, and read the unit after the first connection. | Common integration environment with the TC32 or the E-TC fixture | The unit holds what the owner's decision requires; before any change it holds type J on each channel. |
-
-##### Verification Results
-
-| Label | Observed At | Environment | Result | Evidence |
-| --- | --- | --- | --- | --- |
-| T1 | Not run | Common integration environment | Pending | none |
-
-##### Closure Evidence
-
-- Not run: the first-start write is reported by the tcmd session from the real TC-32 and the real E-TC of 2026-12-07 (tcmd commits c4cbd19 and a136d25).
 
 ##### GitHub Projection
 
