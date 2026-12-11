@@ -7,7 +7,7 @@ Canonical branch or ref: site
 Git upstream: origin/site
 Remote tracker: none; GitHub milestone 2 of jeonghanlee/measComp, "Network thermocouple acquisition", is closed (2026-12-08), and issue [#16](https://github.com/jeonghanlee/measComp/issues/16) of row M4 is open with no milestone
 
-Next session entry point: Open `docs/milestone-84122eb.md` row M6, In progress on the branch `fix-tc-type-default` as commit a4c356b: repeat T1 and T2 on that commit, correct the body of issue #17, and ask the owner about the merge into `site` and a real-unit check; the decisions that wait are the shape of the E-TC cold-junction records (M3) and the rank of each open Backlog row. The release tally of `## Milestone` is two rows, one Complete and one In progress. The branch `site` holds the cold-start fix and the ULDAQ link of the support library since the merge commits a174f28 and 8963799 (2026-12-10); 8963799 is the first head with both; it was sent on 2026-12-10 to the EPICS-env session of the office host, with no confirmation of receipt, and is still to be sent to the lab EPICS-env session, which builds the lab tree; whether its measComp pin (now f95e8a3) moves is the decision of that session's owner.
+Next session entry point: Open `docs/milestone-84122eb.md` row M6, In progress on the branch `fix-tc-type-default` as commit a4c356b, whose fixture cases pass on that commit: correct the body of issue #17, and ask the owner about the merge into `site` and a real-unit check; the decisions that wait are the shape of the E-TC cold-junction records (M3) and the rank of each open Backlog row. The release tally of `## Milestone` is two rows, one Complete and one In progress. The branch `site` holds the cold-start fix and the ULDAQ link of the support library since the merge commits a174f28 and 8963799 (2026-12-10); 8963799 is the first head with both; it was sent on 2026-12-10 to the EPICS-env session of the office host, with no confirmation of receipt, and is still to be sent to the lab EPICS-env session, which builds the lab tree; whether its measComp pin (now f95e8a3) moves is the decision of that session's owner.
 
 ## Scope
 
@@ -173,8 +173,8 @@ Superseded Plan Artifacts: none
 
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| T1 | 2026-12-10T22:46Z-22:47Z | Working tree of the branch `fix-tc-type-default` on 5959b73, not committed; prior driver 5959b73; EPICS Base 7.0.10, asyn 4.46.0, ULDAQ 5bf26d9 | Pass: on the fix the four cases pass, 17 checks; on the prior driver `-on` and `-on-reapply` fail at the type check (type J on the channels with records, detection disabled), and `-off-reapply` and `-default` pass | Runner output of each case; to be repeated on the commit |
-| T2 | 2026-12-10T22:38Z-22:46Z | Same working tree | Pass: 18 cases, 172 checks, 0 failed | Runner output of each case; to be repeated on the commit |
+| T1 | 2026-12-11T01:45Z-01:52Z | Commit a4c356b of the branch `fix-tc-type-default`; prior driver 5959b73; EPICS Base 7.0.10, asyn 4.46.0, ULDAQ 5bf26d9 | Pass: on a4c356b the four cases pass, 17 checks; on the prior driver `-on` and `-on-reapply` fail at the type check (type J on the channels with records, detection disabled), and `-off-reapply` and `-default` pass | Runner output of each case |
+| T2 | 2026-12-11T01:45Z-01:52Z | Commit a4c356b, same environment | Pass: 18 cases, 172 checks, 0 failed | Runner output of each case |
 
 ##### Closure Evidence
 
