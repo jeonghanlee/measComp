@@ -527,9 +527,10 @@ the values, switches the device on, and requires each channel to hold its type a
 the open detection at the first connection, with bank 32 and the channels 32 to 63
 unchanged. The cycle case writes the same records to a connected device, makes the device
 lose its configuration and reconnect, and requires the restored values and no type write
-after the reconnect that disagrees with the records. The cycle case also passes without
-the template, because the driver restores the saved values itself; it guards against a
-disagreement between the two. Each case takes about 6 seconds and runs in the namespace
+after the reconnect that disagrees with the records. The driver does not write the type or
+the open detection at a connection, so the cycle case depends on the template. With
+`RECONNECT_REAPPLY` set, the test IOC loads the temperature records with `PINI=NO`, as a
+site that loads the reconnect template does. Each case takes about 6 seconds and runs in the namespace
 shell of the other cases. Enter it and create the addresses as in the first section of this
 file before the block, because its last line leaves that shell:
 
@@ -552,7 +553,7 @@ The records with `PINI=YES` are processed once at the start of the IOC, before a
 | `temperature-cold-start-values` | off | loaded | Scale, Filter, type, open detection and `PollSleepMS` |
 | `temperature-cold-start-online` | on | loaded | none |
 
-Every case loads `measCompTemperatureInReconnect.template` for the 32 channels and `measCompDeviceReconnect.template` for the port, which process the type, open detection, Scale, Filter and `PollSleepMS` records again at each connection. The `-reapply` case does not judge the type and open detection records, which the first-start cases below judge. The template gives Scale and Filter the value 0 and an undefined state of 0, so the `-reapply` case finds them filled without a written value. The `-online` case is the reference: a record that is filled there and not in the others is not processed again at the connection. The calibration table record and the device information records follow the values the driver publishes at the connection, which the `-reapply` and `-values` cases require after a start with the device off. The fixture has no autosave, so the `-values` case stands for the value that an autosave restore or a client gives a record. Each case prints one JSON line per check on standard output: the verdict, and for the readings the severity, the undefined state and the value or text of every record, with the list `unfilled` in the second reading. The log file given to the runner holds the output of the IOC and not the verdict. The cases need the same build and namespace shell as the cases above. Enter it and create the addresses as in the first section of this file before the block, because its last line leaves that shell:
+Every case loads `measCompTemperatureInReconnect.template` for the 32 channels and `measCompDeviceReconnect.template` for the port, which process the type, open detection, Scale, Filter and `PollSleepMS` records again at each connection; the temperature records are loaded with `PINI=NO`, so the reconnect records are the only writer of the type, open detection, Scale and Filter. The `-reapply` case does not judge the type and open detection records, which the first-start cases below judge. The template gives Scale and Filter the value 0 and an undefined state of 0, so the `-reapply` case finds them filled without a written value. The `-online` case is the reference: a record that is filled there and not in the others is not processed again at the connection. The calibration table record and the device information records follow the values the driver publishes at the connection, which the `-reapply` and `-values` cases require after a start with the device off. The fixture has no autosave, so the `-values` case stands for the value that an autosave restore or a client gives a record. Each case prints one JSON line per check on standard output: the verdict, and for the readings the severity, the undefined state and the value or text of every record, with the list `unfilled` in the second reading. The log file given to the runner holds the output of the IOC and not the verdict. The cases need the same build and namespace shell as the cases above. Enter it and create the addresses as in the first section of this file before the block, because its last line leaves that shell:
 
 ```bash
 export TEMPLATE="$PWD/measCompApp/Db/measCompTemperatureIn.template"
@@ -566,7 +567,7 @@ exit
 
 ## First-start cases
 
-At the IOC start, asyn reads the value of an output record from the driver and, when the read succeeds, replaces the value the database gives the record. The driver holds no value for the type and the open detection before the first write, so that read fails and `TCType` and `OpenTCDetect` keep their database values whether the unit is on or off; the start write sends them to a unit that is on, and the reconnect records send them to a unit that connects later. The `temperature-first-start` cases start the IOC without an autosave file against a TC32 that holds type T on every channel and open detection disabled on bank 0. The first three cases load a copy of the template directory, written next to the log file, in which `TCType` gives type K and `OpenTCDetect` gives Enable; `-default` loads the shipped templates, which give type J and detection disabled.
+At the IOC start, asyn reads the value of an output record from the driver and, when the read succeeds, replaces the value the database gives the record. The driver holds no value for the type and the open detection before the first write, so that read fails and `TCType` and `OpenTCDetect` keep their database values whether the unit is on or off; the PINI write, or with the reconnect records their write at the start, sends them to a unit that is on, and the reconnect records send them to a unit that connects later. The `temperature-first-start` cases start the IOC without an autosave file against a TC32 that holds type T on every channel and open detection disabled on bank 0. The first three cases load a copy of the template directory, written next to the log file, in which `TCType` gives type K and `OpenTCDetect` gives Enable; `-default` loads the shipped templates, which give type J and detection disabled.
 
 | Case | Device at the IOC start | Reconnect records | Unit after the start |
 | --- | --- | --- | --- |
@@ -580,6 +581,15 @@ Without the reconnect records the test IOC loads the temperature records of chan
 ```bash
 timeout 120s perl "$RUNNER" --case temperature-first-start-on "$IOC" "$DBD" "$TEMPLATE" "$BUILD/first-start-on.log"
 timeout 120s perl "$RUNNER" --case temperature-first-start-default "$IOC" "$DBD" "$TEMPLATE" "$BUILD/first-start-default.log"
+```
+
+## Write-count cases
+
+`temperature-write-count-on` and `temperature-write-count-off` count the type writes and the open detection writes that a TC32 receives. They load the reconnect records for the 32 channels, the temperature records with `PINI=NO`, and the copy of the template directory of the first-start cases, in which `TCType` gives type K and `OpenTCDetect` gives Enable; the fixture starts at type T with detection disabled. The IOC starts with the unit on (`-on`) or with the unit off until after the start (`-off`). Each case requires 32 type writes and 32 open detection writes, one per record, at the start and again at a recovery in which the unit lost its configuration, with the unit at type K and detection enabled after each; then a put of the value `TEST:T0TCType` and `TEST:T0OpenTCDetect` already hold must reach the unit once each. Run them in the namespace shell of the cases above with the same `TEMPLATE`, `IOC`, `DBD` and `RUNNER`:
+
+```bash
+timeout 120s perl "$RUNNER" --case temperature-write-count-on "$IOC" "$DBD" "$TEMPLATE" "$BUILD/write-count-on.log"
+timeout 120s perl "$RUNNER" --case temperature-write-count-off "$IOC" "$DBD" "$TEMPLATE" "$BUILD/write-count-off.log"
 ```
 
 ## Bank settings reported by the unit
@@ -680,7 +690,8 @@ driver defect.
 | --- | --- | --- |
 | `no-reconnect` | Suppress the poller's automatic connect call | Offline startup recovery deadline |
 | `early-tc-cache` | Update the TC parameter cache before the vendor call | `TC channel 0 type 2 survives failed write` |
-| `no-restore` | Skip `restoreTemperatureConfig` after reconnect | `TC channel 0 type 2 survives failed write` |
+| `no-restore` | Skip `restoreTemperatureConfig` after reconnect | `temperature diagnostics settings are written again after a reconnect that lost them` in `temperature-diagnostics`; `E-TC calibration table is written back after the reconnection` in `etc-calibration-cycle` |
+| `type-restore` | Write the saved type of every channel again in `restoreTemperatureConfig`, in a copy of the repository that is built and run | `eof leaves the type and open detection to the records` in the default case; `write count recovery writes each type and open detection record once` in `temperature-write-count-off` |
 | `ignore-auto` | Reconnect with auto-connect disabled | `autoconnect disabled but connected` |
 | `ignore-enable` | Poll with the port disabled | `disabled port stops polling` |
 | `no-channel-limit` | Remove the no-expansion temperature-count reduction | Startup recovery or an absent EXP-32 request; not currently detected |

@@ -866,12 +866,17 @@ records TCType and OpenTCDetect of one channel again each time the port connects
 those records reach a TC-32 that was off when the IOC started or that lost its configuration. Load
 it once for each channel after measCompTemperatureIn.template, with the same P and R and with ASYNREC,
 the name of the asyn record of the port, which must be loaded before it from $(ASYN)/db/asynRecord.db
-with the same PORT. The records write the value they hold and do not read the driver. The open
+with the same PORT. The records write the value they hold and do not read the driver. They also run
+once at the IOC start when the port is connected, so they are the only writer of TCType, OpenTCDetect,
+Scale and Filter: load measCompTemperatureIn.template with PINI=NO for every channel that loads this
+template; the default PINI=YES writes each of the four records a second time at a start with the device
+on. The driver itself does not write the type or the open detection at a connection. The open
 detection belongs to a bank of channels, so the channels of a bank must hold the same value. At the
 IOC start TCType and OpenTCDetect keep the value of their VAL field, Type J and detection disabled in
 the shipped template, whether or not the device is connected, because the driver holds no value for
-them before the first write; the start write sends that value to a connected device, and
-measCompTemperatureInReconnect.template sends it to a device that connects later. Set the values of a
+them before the first write; the PINI write, or measCompTemperatureInReconnect.template, sends that
+value to a connected device, and measCompTemperatureInReconnect.template sends it to a device that
+connects later. Set the values of a
 site in its database. An autosave restore replaces that value with the last value written while the IOC
 ran.
 

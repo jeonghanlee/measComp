@@ -9,7 +9,7 @@ record(ai,"$(P)$(R)")
 
 record(mbbo,"$(P)$(R)Scale")
 {
-    field(PINI, "YES")
+    field(PINI, "$(PINI=YES)")
     field(VAL,  "0")
     field(UDF,  "0")
     field(DTYP, "asynInt32")
@@ -28,7 +28,7 @@ record(mbbo,"$(P)$(R)Scale")
 
 record(mbbo,"$(P)$(R)TCType")
 {
-    field(PINI, "YES")
+    field(PINI, "$(PINI=YES)")
     field(VAL,  "0")
     field(UDF,  "0")
     field(DTYP, "asynInt32")
@@ -53,7 +53,7 @@ record(mbbo,"$(P)$(R)TCType")
 
 record(mbbo,"$(P)$(R)Filter")
 {
-    field(PINI, "YES")
+    field(PINI, "$(PINI=YES)")
     field(VAL,  "0")
     field(UDF,  "0")
     field(DTYP, "asynInt32")
@@ -66,7 +66,7 @@ record(mbbo,"$(P)$(R)Filter")
 
 record(bo,"$(P)$(R)OpenTCDetect")
 {
-    field(PINI, "YES")
+    field(PINI, "$(PINI=YES)")
     field(VAL,  "0")
     field(UDF,  "0")
     field(DTYP, "asynInt32")

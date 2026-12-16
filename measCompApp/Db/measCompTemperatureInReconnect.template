@@ -5,7 +5,9 @@
 # port (the $(P)$(R) of asynRecord.db loaded for the same port). The asyn record and
 # measCompTemperatureIn.template must be loaded first. The four records write the value they hold and do
 # not read the driver. The open detection belongs to a channel bank, so the channels of one bank must hold
-# the same value; the value of the record processed last stays on the device.
+# the same value; the value of the record processed last stays on the device. The records also run once
+# when the IOC starts with the port connected, so they are the only writer of the four records: load
+# measCompTemperatureIn.template with PINI=NO for every channel that loads this template.
 record(bi,"$(P)$(R)ConnectTrigger")
 {
     field(INP,  "$(ASYNREC).CNCT CP")
