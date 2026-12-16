@@ -5,9 +5,9 @@ Milestone index: 84122eb
 Canonical path: `docs/milestone-84122eb.md`
 Canonical branch or ref: site
 Git upstream: origin/site
-Remote tracker: none; GitHub milestone 2 of jeonghanlee/measComp, "Network thermocouple acquisition", is closed (2026-12-08), and issue [#16](https://github.com/jeonghanlee/measComp/issues/16) of row M4 is open with no milestone
+Remote tracker: none; GitHub milestone 2 of jeonghanlee/measComp, "Network thermocouple acquisition", is closed (2026-12-08), and issue [#16](https://github.com/jeonghanlee/measComp/issues/16) of row M4 and issue [#18](https://github.com/jeonghanlee/measComp/issues/18) of row M7 are open with no milestone
 
-Next session entry point: Open `docs/milestone-84122eb.md` row M7, In progress on the branch `fix-reconnect-single-writer`, commit f5a90aa pushed to origin, whose T1 to T3 pass on the commit: file its issue and ask the owner about the merge into `site`; the decisions that wait are the shape of the E-TC cold-junction records (M3), a per-bank open detection record (outside M7), and the rank of each open Backlog row. The release tally of `## Milestone` is three rows, two Complete and one In progress. The branch `site` holds the start-value fix since the merge commit c5f4c30 (2026-12-11); on 2026-12-14 the lab EPICS tree holds the directories measComp-8963799 and measComp-f95e8a3, and its link `modules/measComp` points to measComp-c38974e (recheck: `readlink` of that link); the EPICS-env session installs a new commit after its owner authorizes it; the tcmd session would prefer to change its site template copies (`PINI=NO`, and `OpenTCDetect` VAL 1 in place of its init record) when it moves to a measComp that holds these changes; its owner has not ruled.
+Next session entry point: Open `docs/milestone-84122eb.md` row M7, In progress on the branch `fix-reconnect-single-writer`, commit f5a90aa pushed to origin, whose T1 to T3 pass on the commit, with issue [#18](https://github.com/jeonghanlee/measComp/issues/18) open: ask the owner about the merge into `site`; the decisions that wait are the shape of the E-TC cold-junction records (M3), a per-bank open detection record (outside M7), and the rank of each open Backlog row. The release tally of `## Milestone` is three rows, two Complete and one In progress. The branch `site` holds the start-value fix since the merge commit c5f4c30 (2026-12-11); on 2026-12-14 the lab EPICS tree holds the directories measComp-8963799 and measComp-f95e8a3, and its link `modules/measComp` points to measComp-c38974e (recheck: `readlink` of that link); the EPICS-env session installs a new commit after its owner authorizes it; the tcmd session would prefer to change its site template copies (`PINI=NO`, and `OpenTCDetect` VAL 1 in place of its init record) when it moves to a measComp that holds these changes; its owner has not ruled.
 
 ## Scope
 
@@ -196,7 +196,7 @@ Last Compared: 2026-12-11T02:29:31Z
 
 Origin: 84122eb / M7
 Identity History: none
-GitHub Issue: none
+GitHub Issue: [#18](https://github.com/jeonghanlee/measComp/issues/18)
 Status: In progress
 
 ##### Summary
@@ -256,13 +256,13 @@ Superseded Plan Artifacts: none
 
 ##### GitHub Projection
 
-Title: none
-Labels: none
+Title: Write each thermocouple setting once per connection
+Labels: enhancement
 GitHub Milestone: none
-Observed State: none
-Observed Labels: none
+Observed State: OPEN
+Observed Labels: enhancement
 Observed Milestone: none
-Last Compared: never
+Last Compared: 2026-12-16T05:44:42Z
 
 ## Backlog
 
