@@ -5,9 +5,9 @@ Milestone index: 84122eb
 Canonical path: `docs/milestone-84122eb.md`
 Canonical branch or ref: site
 Git upstream: origin/site
-Remote tracker: none; GitHub milestone 2 of jeonghanlee/measComp, "Network thermocouple acquisition", is closed (2026-12-08), and issue [#16](https://github.com/jeonghanlee/measComp/issues/16) of row M4 and issue [#18](https://github.com/jeonghanlee/measComp/issues/18) of row M7 are open with no milestone
+Remote tracker: none; GitHub milestone 2 of jeonghanlee/measComp, "Network thermocouple acquisition", is closed (2026-12-08), and issue [#16](https://github.com/jeonghanlee/measComp/issues/16) of row M4 is open with no milestone
 
-Next session entry point: Open `docs/milestone-84122eb.md` row M7, In progress on the branch `fix-reconnect-single-writer`, commit f5a90aa pushed to origin, whose T1 to T3 pass on the commit, with issue [#18](https://github.com/jeonghanlee/measComp/issues/18) open: ask the owner about the merge into `site`; the decisions that wait are the shape of the E-TC cold-junction records (M3), a per-bank open detection record (outside M7), and the rank of each open Backlog row. The release tally of `## Milestone` is three rows, two Complete and one In progress. The branch `site` holds the start-value fix since the merge commit c5f4c30 (2026-12-11); on 2026-12-14 the lab EPICS tree holds the directories measComp-8963799 and measComp-f95e8a3, and its link `modules/measComp` points to measComp-c38974e (recheck: `readlink` of that link); the EPICS-env session installs a new commit after its owner authorizes it; the tcmd session would prefer to change its site template copies (`PINI=NO`, and `OpenTCDetect` VAL 1 in place of its init record) when it moves to a measComp that holds these changes; its owner has not ruled.
+Next session entry point: No row of `## Milestone` is open; ask the owner for the next work: the decisions that wait are the shape of the E-TC cold-junction records (M3), a per-bank open detection record (outside M7), and the rank of each open Backlog row. The release tally of `## Milestone` is three rows, all Complete. The branch `site` holds the start-value fix since the merge commit c5f4c30 (2026-12-11) and the single-writer change of the thermocouple settings since the merge commit 017ec97 (2026-12-17); 017ec97 has not been sent to the EPICS-env sessions or the lab tcmd session, which were not reachable on 2026-12-17; on 2026-12-14 the lab EPICS tree holds the directories measComp-8963799 and measComp-f95e8a3, and its link `modules/measComp` points to measComp-c38974e (recheck: `readlink` of that link); the EPICS-env session installs a new commit after its owner authorizes it; the tcmd session would prefer to change its site template copies (`PINI=NO`, and `OpenTCDetect` VAL 1 in place of its init record) when it moves to a measComp that holds these changes; its owner has not ruled.
 
 ## Scope
 
@@ -25,9 +25,9 @@ The common integration environment is Linux with the real measComp driver, EPICS
 | --- | --- | --- | --- | --- | --- | --- |
 | M1 | Scale, Filter and device information records empty after a start with the unit off | Carry-forward | Complete | No | | After an IOC start with the unit off, with the reconnect records loaded, the Scale, Filter, PollSleepMS, device information and calibration table records are valid and filled after the first connection without an IOC restart, on the real TC-32 and E-TC, and the fix is merged into `site`; the cause is found by the fixture cases of commit 82aca99 and the fix is commits ee5428e and bd6694c, merged into `site` as a174f28, which pass their fixture cases (T3, T4, T6); the real-unit check passed on ee5428e (T2, tcmd commit 30a9ce5) and on bd6694c for the E-TC `UnitCalTable` (T5, tcmd commit c65c45c), and is not run for the TC-32 bank records or a unit holding the field table, which the owner accepted on 2026-12-10; observed on the real TC-32 and E-TC on 2026-12-07; [detail](#m1---scale-filter-and-device-information-records-empty-after-a-start-with-the-unit-off) |
 | M6 | First value of the thermocouple type and open detection at a start without an autosave file | Carry-forward | Complete | No | | At an IOC start without an autosave file the unit receives the type and open detection the database gives `TCType` and `OpenTCDetect`, with the unit on, and with the unit off when the reconnect records are loaded, and the fix is merged into `site`; the driver holds no default for the two parameters and the template gives type J and detection disabled (commit a4c356b), whose fixture cases pass and fail on the prior driver (T1, T2), merged into `site` as c5f4c30; no real-unit check is required, decided 2026-12-11; a first start on the real TC-32 changed type K to J on 2026-12-07; issue #17, closed; [detail](#m6---first-value-of-the-thermocouple-type-and-open-detection-at-a-start-without-an-autosave-file) |
-| M7 | Repeated writes of the type and open detection at a start and at a recovery | Carry-forward | In progress | No | | With the reconnect records loaded and `PINI=NO`, each connection (a start with the unit on or off, a recovery) sends one type write and one open detection write per record, a put of the held value still reaches the unit, and the fix is merged into `site`; the reconnect records are the single writer, the `PINI` of the four temperature output records is the macro `$(PINI=YES)`, and the driver restore no longer writes the type and open detection, in commit f5a90aa on the branch `fix-reconnect-single-writer`, whose fixture cases pass and fail on the prior driver (T1-T3); decided with the tcmd and EPICS-env sessions on 2026-12-11; [detail](#m7---repeated-writes-of-the-type-and-open-detection-at-a-start-and-at-a-recovery) |
+| M7 | Repeated writes of the type and open detection at a start and at a recovery | Carry-forward | Complete | No | | With the reconnect records loaded and `PINI=NO`, each connection (a start with the unit on or off, a recovery) sends one type write and one open detection write per record, a put of the held value still reaches the unit, and the fix is merged into `site`; the reconnect records are the single writer, the `PINI` of the four temperature output records is the macro `$(PINI=YES)`, and the driver restore no longer writes the type and open detection, in commit f5a90aa, whose fixture cases pass and fail on the prior driver (T1-T3), merged into `site` as 017ec97 on 2026-12-17; decided with the tcmd and EPICS-env sessions on 2026-12-11; issue #18, closed; [detail](#m7---repeated-writes-of-the-type-and-open-detection-at-a-start-and-at-a-recovery) |
 
-Current status: two Complete, one In progress.
+Current status: three Complete.
 
 ### Assignment History
 
@@ -197,7 +197,7 @@ Last Compared: 2026-12-11T02:29:31Z
 Origin: 84122eb / M7
 Identity History: none
 GitHub Issue: [#18](https://github.com/jeonghanlee/measComp/issues/18)
-Status: In progress
+Status: Complete
 
 ##### Summary
 
@@ -232,7 +232,7 @@ Superseded Plan Artifacts: none
 
 1. Change the template, the reconnect template header, the driver restore and the test IOC (`PINI=NO` with `RECONNECT_REAPPLY`); done in commit f5a90aa on the branch `fix-reconnect-single-writer`.
 2. Add the cases `temperature-write-count-on` and `temperature-write-count-off`, change `tc_write_failures` and the default case, and update `tests/README.md`, `docs/reconnection.md` and the user documentation; done in the same commit.
-3. The owner decides when the branch is merged into `site`; the EPICS-env session then installs the resulting commit into the lab tree after its owner authorizes it.
+3. The owner decides when the branch is merged into `site`; done by merge commit 017ec97 on 2026-12-17. The EPICS-env session then installs the resulting commit into the lab tree after its owner authorizes it.
 
 ##### Test Plan
 
@@ -252,17 +252,17 @@ Superseded Plan Artifacts: none
 
 ##### Closure Evidence
 
-- Not closed.
+- The fix is commit f5a90aa, merged into `site` as 017ec97 on 2026-12-17; the write-count cases pass on f5a90aa and fail on the prior driver, the full fixture run and the two negative controls pass and fail as planned (T1 to T3). Issue #18 closed on 2026-12-17 by the owner's issue delegation, with a comment that names 017ec97. The real units were not recorded in this row.
 
 ##### GitHub Projection
 
 Title: Write each thermocouple setting once per connection
 Labels: enhancement
 GitHub Milestone: none
-Observed State: OPEN
+Observed State: CLOSED
 Observed Labels: enhancement
 Observed Milestone: none
-Last Compared: 2026-12-16T05:44:42Z
+Last Compared: 2026-12-17T19:06:50Z
 
 ## Backlog
 
@@ -435,13 +435,13 @@ Status: Open
 
 The write of the temperature sensor of a channel (`temperatureSensor_`) calls only `ulAISetConfig()` with `AI_CFG_CHAN_TYPE` in `MultiFunction::writeInt32()`, and the saved thermocouple type and open-detect setting are sent to the device only at a connection (`restoreTemperatureConfig()`) and by their own writes (`drvMultiFunction.cpp`, read 2026-12-04). On the real TC-32 the session that has the device wrote `AI_DISABLED` and then `AI_TC` to the sensor of channel 0 on 2026-12-04: the reading was valid again within 3 seconds, the unit then held type J on that channel until the type was written again, and an IOC restart with the unit online wrote it again. The driver therefore keeps K in its parameter and in the saved copy while the channel holds J.
 
-The same gap exists when the IOC starts while the unit is powered off. The initialization writes of the records are rejected by asyn with "queueRequest error port not connected", so `writeInt32()` never runs for them and `savedTCType_` and `savedOpenDetect_` stay at -1; `restoreTemperatureConfig()` skips a setting that is -1, so the first connection after the unit is powered on sends no thermocouple type and no open-detect setting. A power cycle with the IOC running after the settings were written is not affected on `site`: the saved values are sent again at the reconnect. On the branch of row M7 (commit f5a90aa, not merged into `site`) the driver no longer sends the type and the open-detect setting at a reconnect; the records of `measCompTemperatureInReconnect.template` send them.
+The same gap exists when the IOC starts while the unit is powered off. The initialization writes of the records are rejected by asyn with "queueRequest error port not connected", so `writeInt32()` never runs for them and `savedTCType_` and `savedOpenDetect_` stay at -1; `restoreTemperatureConfig()` skips a setting that is -1, so the first connection after the unit is powered on sends no thermocouple type and no open-detect setting. A power cycle with the IOC running after the settings were written was not affected before row M7: the saved values were sent again at the reconnect. Since the merge commit 017ec97 (row M7) the driver no longer sends the type and the open-detect setting at a reconnect; the records of `measCompTemperatureInReconnect.template` send them.
 
 ##### Scope
 
 Decide whether the driver sends the saved type and open-detect setting of a channel again after the sensor write that selects a thermocouple, and whether the type and open-detect setting of the records reach the unit at its first connection after an IOC start with the unit off, or whether the behavior is documented instead.
 
-Out of scope: the restore of values written successfully before a connection loss, which sends them again on `site` and, on the branch of row M7, sends only the rejection frequency and the calibration table again, the numbering of the site database, which belongs to the `tcmd` repository, and the Scale, Filter and device information records (row M1).
+Out of scope: the restore of values written successfully before a connection loss, which sent them again until row M7 and, since the merge commit 017ec97, sends only the rejection frequency and the calibration table again, the numbering of the site database, which belongs to the `tcmd` repository, and the Scale, Filter and device information records (row M1).
 
 ##### Completion Criteria
 
