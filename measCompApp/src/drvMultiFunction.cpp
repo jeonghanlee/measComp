@@ -770,8 +770,9 @@ private:
   double reconnectDelay_;
   int failedConnectAttempts_;
   bool connectAllowed_;
+  // The last thermocouple type written with success to each channel, sent again when the channel is set
+  // back to a thermocouple input; a connection does not send it, the records write the type then.
   int savedTCType_[MAX_SIGNALS];
-  int savedOpenDetect_[MAX_SIGNALS];
   int savedRejectFreq_[MAX_SIGNALS];
   int savedCalTable_[MAX_SIGNALS];
   int tempReadStatus_[MAX_SIGNALS];
@@ -928,7 +929,6 @@ MultiFunction::MultiFunction(const char *portName, const char *uniqueID, int max
   for (i=0; i<MAX_IO_PORTS; i++) forceCallback_[i] = 1;
   for (i=0; i<MAX_SIGNALS; i++) {
     savedTCType_[i] = -1;
-    savedOpenDetect_[i] = -1;
     savedRejectFreq_[i] = -1;
     savedCalTable_[i] = -1;
   }
@@ -1496,24 +1496,13 @@ void MultiFunction::notifyConnection(bool connected)
   pasynManager->freeAsynUser(user);
 }
 
+// Writes again, at a connection, the rejection frequency and the calibration table of each channel bank that
+// were written with success before. The thermocouple type and the open detection are not written here: the
+// records of measCompTemperatureInReconnect.template write the values they hold at every connection.
 int MultiFunction::restoreTemperatureConfig()
 {
   for (int addr=0; addr<numTemperatureIn_; addr++) {
     int status = 0;
-    if (savedTCType_[addr] >= 0) {
-      if (boardFamily_ == USB_TC32) epicsThreadSleep(0.01);
-      #ifdef _WIN32
-        status = cbSetConfig(BOARDINFO, boardNum_, addr, BICHANTCTYPE, savedTCType_[addr]);
-      #else
-        status = ulAISetConfig(daqDeviceHandle_, AI_CFG_CHAN_TC_TYPE, addr, savedTCType_[addr]);
-      #endif
-      if (status) return status;
-      setIntegerParam(addr, thermocoupleType_, savedTCType_[addr]);
-    }
-    if (savedOpenDetect_[addr] >= 0) {
-      status = setOpenThermocoupleDetect(addr, savedOpenDetect_[addr]);
-      if (status) return status;
-    }
     if (savedRejectFreq_[addr] >= 0) {
       status = setBankConfig(addr, rejectFrequency_, savedRejectFreq_[addr]);
       if (status) return status;
@@ -2746,13 +2735,6 @@ asynStatus MultiFunction::writeInt32(asynUser *pasynUser, epicsInt32 value)
       int configAddr = (addr < 32) ? 0 : 32;
       if (function == rejectFrequency_) savedRejectFreq_[configAddr] = value;
       else savedCalTable_[configAddr] = value;
-    }
-    if (function == thermocoupleOpenDetect_) {
-      // These devices apply open detection to a complete channel bank.
-      int configAddr = addr;
-      if (boardFamily_ == USB_TC32) configAddr = (addr < 32) ? 0 : 32;
-      if (boardFamily_ == E_TC) configAddr = 0;
-      savedOpenDetect_[configAddr] = value;
     }
   }
   if (isConnectionError(status)) disconnect(pasynUserSelf);

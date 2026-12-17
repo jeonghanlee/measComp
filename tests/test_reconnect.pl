@@ -43,6 +43,7 @@ my %CASES = map { $_ => 1 } qw(reconnect digital-word digital-control digital-po
     endpoint-hostname endpoint-hostname-port endpoint-wrong-port silent-device read-error temperature-array
     temperature-diagnostics temperature-sensor temperature-reapply-offline temperature-reapply-cycle
     temperature-cold-start-reapply temperature-cold-start-online temperature-cold-start-values
+    temperature-write-count-on temperature-write-count-off
     temperature-first-start-on temperature-first-start-on-reapply temperature-first-start-off-reapply
     temperature-first-start-default
     temperature-calibration-reported etc-calibration-reported etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle);
@@ -250,11 +251,13 @@ sub tc_write_failures {
         $device->{types} = chr(1) x 64;
         $device->{online} = 1;
         healthy($run, $device->{temperature});
+        # Without the reconnect records nothing writes the type at the connection, so the device keeps the
+        # type it holds; the driver keeps the confirmed type as the readback.
         $readback = command($run, "READTC $address", 'TCREAD');
-        my $restored = ord(substr($device->{types}, $address, 1));
         check($run, "$name survives failed write", $cached eq "TCREAD 0 $confirmed"
-            && $readback eq "TCREAD 0 $confirmed" && $restored == $confirmed,
-            {cache_after_failure => $cached, readback_after_reconnect => $readback, device => $restored});
+            && $readback eq "TCREAD 0 $confirmed",
+            {cache_after_failure => $cached, readback_after_reconnect => $readback,
+             device => ord(substr($device->{types}, $address, 1))});
     }
     return;
 }
@@ -1594,6 +1597,59 @@ sub exercise_first_start {
     return;
 }
 
+# The write-count cases count the type and open detection commands a TC32 receives with the reconnect
+# records loaded for the 32 channels, the temperature records loaded with PINI=NO, and a database that gives
+# type K and Enable. The reconnect records are the only writer: an IOC start with the unit on (-on) or off
+# until after the start (-off), and a recovery in which the unit lost its configuration, must each send one
+# type write and one open detection write per channel and leave the unit at type K with detection enabled.
+# A put of the value a record already holds must still reach the unit, once.
+sub write_counts {
+    my ($device, $from) = @_;
+    my @frames = @{$device->{traffic}}[$from .. $#{$device->{traffic}}];
+    return {type => scalar(grep { $_->{command} == 0x15 } @frames),
+        detection => scalar(grep { $_->{command} == 0x19 } @frames),
+        types => join(',', map { ord } split //, substr($device->{types}, 0, 32)),
+        measure => unpack('H*', $device->{measure})};
+}
+
+sub write_count_settled {
+    my ($device) = @_;
+    return !grep({ ord($_) != 2 } split //, substr($device->{types}, 0, 32))
+        && !(ord(substr($device->{measure}, 0, 1)) & 1);
+}
+
+sub exercise_write_count {
+    my ($run) = @_;
+    my $device = $run->{device};
+    my $settle = 5;
+    read_prefix($run, 'READY');
+    if (!$device->{online}) {
+        check($run, 'write count IOC started with the unit off', state($run)->{connected} == 0, undef);
+        $device->{online} = 1;
+        wait_connected($run, 1);
+    }
+    healthy($run, $device->{temperature});
+    pause($run, $settle);
+    my $start = write_counts($device, 0);
+    check($run, 'write count start writes each type and open detection record once',
+        $start->{type} == 32 && $start->{detection} == 32 && write_count_settled($device), $start);
+    my $mark = scalar @{$device->{traffic}};
+    reconnect_device($run, 1);
+    pause($run, $settle);
+    my $recovery = write_counts($device, $mark);
+    check($run, 'write count recovery writes each type and open detection record once',
+        $recovery->{type} == 32 && $recovery->{detection} == 32 && write_count_settled($device), $recovery);
+    $mark = scalar @{$device->{traffic}};
+    command($run, 'PUT TEST:T0TCType 1');
+    command($run, 'PUT TEST:T0OpenTCDetect 1');
+    pause($run, 2);
+    my $same = write_counts($device, $mark);
+    check($run, 'write count put of the held value reaches the unit once',
+        $same->{type} == 1 && $same->{detection} == 1, $same);
+    check($run, 'write count fixture commands supported', !@{$device->{errors}}, $device->{errors});
+    return;
+}
+
 # The cold-start cases check the records that are processed once at the start of the IOC: the scale and filter
 # of channels 0 and 31, the type and open detection of channel 0, the calibration table of bank 0 and the
 # device records. After the first connection, and again after the settle time, every record must hold a
@@ -2241,8 +2297,10 @@ sub exercise {
         $device->{temperature} += 1.25;
         $device->{online} = 1;
         check($run, "$mode reconnects", 1, healthy($run, $device->{temperature}));
-        check($run, "$mode restores settings", ord(substr($device->{types}, 0, 1)) == 2
-            && !(ord(substr($device->{measure}, 0, 1)) & 1),
+        # The driver writes neither the type nor the open detection at a connection; without the reconnect
+        # records the unit keeps the configuration it lost.
+        check($run, "$mode leaves the type and open detection to the records", ord(substr($device->{types}, 0, 1)) == 1
+            && (ord(substr($device->{measure}, 0, 1)) & 1),
             {tc => ord(substr($device->{types}, 0, 1)), measurement => unpack('H*', $device->{measure})});
     }
 
@@ -2351,6 +2409,14 @@ sub main {
         elsif ($case eq q(temperature-calibration-reported)) {
             $run->{device} = TC32->new();
         }
+        elsif ($case =~ /\Atemperature-write-count-/) {
+            $run->{device} = TC32->new();
+            $run->{device}{types} = chr(3) x 64;
+            $run->{device}{measure} = "\x01\0";
+            $run->{device}{online} = 1 if $case =~ /-on\z/;
+            $run->{reapply} = 1;
+            $template = first_start_template($template, $log_path);
+        }
         elsif ($case =~ /\Atemperature-first-start-/) {
             $run->{device} = TC32->new();
             $run->{device}{types} = chr(3) x 64;
@@ -2383,6 +2449,7 @@ sub main {
         elsif ($case eq 'temperature-sensor') { exercise_sensor($run); }
         elsif ($case eq 'temperature-reapply-offline') { exercise_reapply_offline($run); }
         elsif ($case eq 'temperature-reapply-cycle') { exercise_reapply_cycle($run); }
+        elsif ($case =~ /\Atemperature-write-count-/) { exercise_write_count($run); }
         elsif ($case =~ /\Atemperature-first-start-/) { exercise_first_start($run); }
         elsif ($case =~ /\Atemperature-cold-start/) { exercise_cold_start($run); }
         elsif ($case eq q(etc-connect)) { exercise_etc_connect($run); }
@@ -2440,7 +2507,7 @@ Print usage and exit successfully.
 
 =item --case NAME
 
-Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, etc-connect, etc-sensor, etc-reapply-offline, etc-calibration or etc-calibration-cycle. Each invocation creates a fresh IOC and its external fixtures.
+Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, temperature-write-count-on, temperature-write-count-off, etc-connect, etc-sensor, etc-reapply-offline, etc-calibration or etc-calibration-cycle. Each invocation creates a fresh IOC and its external fixtures.
 
 Enum cases compare all record enum states with public driver reads and model-specific expected values, write every supported selection through the record, and check RVAL, SDEF, asynchronous completion, alarm severity and public driver readback. They repeat two transport failures and reconnects. The init case holds the real IOC after record initialization, enables device responses, proves connection while interruptAccept is zero, and resumes IOC initialization.
 

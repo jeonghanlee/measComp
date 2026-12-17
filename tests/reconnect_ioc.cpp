@@ -91,10 +91,20 @@ static int writeDigital(const char *parameter, unsigned int value, unsigned int 
     return pasynUInt32DigitalSyncIO->writeOnce("DAQ", 1, value, mask, 2.0, parameter);
 }
 
+// Returns the macro that turns off the PINI of the temperature output records when the reconnect records
+// are loaded: they write those records at every connection, the first one included.
+static const char *reapplyPini()
+{
+#ifdef RECONNECT_ASYN_DB
+    if (std::getenv("RECONNECT_REAPPLY")) return ",PINI=NO";
+#endif
+    return "";
+}
+
 // Loads the records of an E-TC: the temperature records of the 8 channels, the calibration table and
 // calibration dates of the unit and, with RECONNECT_REAPPLY set, the asyn record of the port and the
 // records that process the type, open detection, scale and filter records of every channel again at a
-// connection.
+// connection; those four records are then loaded with PINI=NO, because the reconnect records write them.
 static int loadEtc(const char *inputTemplate)
 {
     std::string directory(inputTemplate);
@@ -107,8 +117,8 @@ static int loadEtc(const char *inputTemplate)
     if (reapply && dbLoadRecords(RECONNECT_ASYN_DB, "P=TEST:,R=asyn,PORT=DAQ,ADDR=0,IMAX=80,OMAX=80")) return 6;
 #endif
     for (int channel = 0; channel < 8; channel++) {
-        std::snprintf(macros, sizeof(macros), "P=TEST:,R=T%d,PORT=DAQ,ADDR=%d,SCAN=I/O Intr,PREC=3,TSE=-2",
-            channel, channel);
+        std::snprintf(macros, sizeof(macros), "P=TEST:,R=T%d,PORT=DAQ,ADDR=%d,SCAN=I/O Intr,PREC=3,TSE=-2%s",
+            channel, channel, reapplyPini());
         if (dbLoadRecords(inputTemplate, macros)) return 6;
 #ifdef RECONNECT_ASYN_DB
         if (reapply) {
@@ -365,10 +375,13 @@ int main(int argc, char **argv)
     } else if (std::getenv("RECONNECT_ETC")) {
         if (loadEtc(argv[2])) return 6;
     } else {
-        if (dbLoadRecords(argv[2], "P=TEST:,R=T0,PORT=DAQ,ADDR=0,SCAN=I/O Intr,PREC=3,TSE=-2")) return 6;
-        if (dbLoadRecords(argv[2], "P=TEST:,R=T1,PORT=DAQ,ADDR=1,SCAN=I/O Intr,PREC=3,TSE=-2")) return 6;
-        if (dbLoadRecords(argv[2], "P=TEST:,R=T2,PORT=DAQ,ADDR=2,SCAN=I/O Intr,PREC=3")) return 6;
-        if (dbLoadRecords(argv[2], "P=TEST:,R=T31,PORT=DAQ,ADDR=31,SCAN=I/O Intr,PREC=3,TSE=-2")) return 6;
+        static const char *const loaded[][2] = {{"0", ",TSE=-2"}, {"1", ",TSE=-2"}, {"2", ""}, {"31", ",TSE=-2"}};
+        for (const auto &channel : loaded) {
+            char macros[160];
+            std::snprintf(macros, sizeof(macros), "P=TEST:,R=T%s,PORT=DAQ,ADDR=%s,SCAN=I/O Intr,PREC=3%s%s",
+                channel[0], channel[0], channel[1], reapplyPini());
+            if (dbLoadRecords(argv[2], macros)) return 6;
+        }
         // The records of the network TC32 diagnostics: the cold-junction temperature of channels 0 and 31
         // and the settings and dates of bank 0, from the directory of the temperature template.
         std::string directory(argv[2]);
@@ -397,8 +410,8 @@ int main(int argc, char **argv)
             for (int channel = 0; channel < 32; channel++) {
                 char macros[160];
                 if (channel != 0 && channel != 1 && channel != 2 && channel != 31) {
-                    std::snprintf(macros, sizeof(macros), "P=TEST:,R=T%d,PORT=DAQ,ADDR=%d,SCAN=I/O Intr,PREC=3",
-                        channel, channel);
+                    std::snprintf(macros, sizeof(macros), "P=TEST:,R=T%d,PORT=DAQ,ADDR=%d,SCAN=I/O Intr,PREC=3%s",
+                        channel, channel, reapplyPini());
                     if (dbLoadRecords(argv[2], macros)) return 6;
                 }
                 std::snprintf(macros, sizeof(macros), "P=TEST:,R=T%d,PORT=DAQ,ADDR=%d,ASYNREC=TEST:asyn",

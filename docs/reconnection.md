@@ -39,25 +39,32 @@ on its first vendor error; later bit writes cannot overwrite that result.
 Earlier successful bit writes are not rolled back. Non-transport errors return
 an error without disconnecting an otherwise healthy device.
 
-Successful thermocouple-type and open-detection writes are reapplied when the
-device reconnects. Thermocouple-type readback changes only after a successful
-write. A failed write retains the previous cache value; reconnection restores
-the last successful type and keeps the cache consistent with that setting.
-TC32 open detection is stored per 32-channel bank, so the last
-successful write to any channel in a bank determines that bank's restored value.
-Temperature scale and filter remain in the driver's parameter cache.
+The driver does not write the thermocouple type or the open detection at a
+connection; the records of `measCompTemperatureInReconnect.template`, described
+below, write the values they hold. Thermocouple-type readback changes only after
+a successful write, and a failed write retains the previous cache value. TC32
+open detection is stored per 32-channel bank, so the last write to any channel in
+a bank determines that bank's value. When a channel is set back to a thermocouple
+input, the driver sends the last type written to it with success again, because
+ULDAQ then sets the type of the channel to J. The rejection frequency and the
+calibration table written with success are written again by the driver at each
+connection. Temperature scale and filter remain in the driver's parameter cache.
 Writes attempted while disconnected are rejected, not queued for later replay.
 The driver holds no thermocouple type and no open detection before the first write, so the start
 read of asyn device support fails for those parameters and the records `TCType` and `OpenTCDetect`
 keep the value the database gives them, whether the device is connected at the IOC start or not; the
-start write sends it to a connected device, and only the reconnect records send it to a device that
-connects later.
+PINI write, or with the reconnect records their write at the start, sends it to a connected device, and
+only the reconnect records send it to a device that connects later.
 If the IOC starts offline, reapply its output configuration after connection;
 failed startup PINI writes are not automatically replayed by the driver. For the thermocouple type,
 open detection, scale and filter of a network TC32, `measCompTemperatureInReconnect.template`, loaded once
 for each channel with the asyn record of the port, processes the records `TCType`, `OpenTCDetect`,
 `Scale` and `Filter` again at every connection, so the values of those records reach the driver and the
-device after an IOC start with the device off; the records write the value they hold. The record
+device after an IOC start with the device off; the records write the value they hold. They also run
+once at the IOC start when the port is connected, so they are the only writer of the four records:
+load `measCompTemperatureIn.template` with the macro `PINI=NO` for every channel that loads the
+reconnect template. With the default `PINI=YES` each of the four records is written twice at a start
+with the device on. The record
 `PollSleepMS` of a port is processed again at every connection by `measCompDeviceReconnect.template`,
 loaded once for each port with the same asyn record. The open
 detection belongs to a bank, so the channels of a bank must hold the same value. The macros and the
