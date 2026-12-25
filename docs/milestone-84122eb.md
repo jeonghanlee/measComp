@@ -5,9 +5,9 @@ Milestone index: 84122eb
 Canonical path: `docs/milestone-84122eb.md`
 Canonical branch or ref: site
 Git upstream: origin/site
-Remote tracker: none; GitHub milestone 2 of jeonghanlee/measComp, "Network thermocouple acquisition", is closed (2026-12-08), and issue [#16](https://github.com/jeonghanlee/measComp/issues/16) of row M4 is open with no milestone
+Remote tracker: none; GitHub milestone 2 of jeonghanlee/measComp, "Network thermocouple acquisition", is closed (2026-12-08), and issue [#16](https://github.com/jeonghanlee/measComp/issues/16) of row M4 is open with no milestone, as is issue [#19](https://github.com/jeonghanlee/measComp/issues/19) of row M9
 
-Next session entry point: No row of `## Milestone` is open; ask the owner for the next work: the decisions that wait are the shape of the E-TC cold-junction records (M3), a per-bank open detection record (outside M7), and the rank of each open Backlog row. The release tally of `## Milestone` is three rows, all Complete. The branch `site` holds the start-value fix since the merge commit c5f4c30 (2026-12-11) and the single-writer change of the thermocouple settings since the merge commit 017ec97 (2026-12-17); 017ec97 was sent to the office EPICS-env session on 2026-12-23, delivery not confirmed, with a request to relay it to the lab EPICS-env session, and has not been sent to the lab tcmd session, which was not reachable on 2026-12-17; on 2026-12-14 the lab EPICS tree holds the directories measComp-8963799 and measComp-f95e8a3, and its link `modules/measComp` points to measComp-c38974e (recheck: `readlink` of that link); the EPICS-env session installs a new commit after its owner authorizes it; the tcmd session would prefer to change its site template copies (`PINI=NO`, and `OpenTCDetect` VAL 1 in place of its init record) when it moves to a measComp that holds these changes; its owner has not ruled.
+Next session entry point: Row M9 is In progress on the branch `fix-poll-time-status`: items 1 to 3 are done and T1 to T3 passed on 2026-12-25; next, item 4: after the commit is pushed, send its full hash to the lab EPICS-env session, which installs it in the lab tree before the merge (its owner agreed on 2026-12-25), and to the tcmd session for T4; the other decisions that wait are the shape of the E-TC cold-junction records (M3), a per-bank open detection record (outside M7), and the rank of each open Backlog row. The release tally of `## Milestone` is four rows: three Complete and one In progress. The branch `site` holds the start-value fix since the merge commit c5f4c30 (2026-12-11) and the single-writer change of the thermocouple settings since the merge commit 017ec97 (2026-12-17); 017ec97 was sent to the office EPICS-env session on 2026-12-23 and to the lab EPICS-env and lab tcmd sessions on 2026-12-24, with the M9 plan; on 2026-12-14 the lab EPICS tree holds the directories measComp-8963799 and measComp-f95e8a3, and its link `modules/measComp` points to measComp-c38974e (recheck: `readlink` of that link); the EPICS-env session installs a new commit after its owner authorizes it; the tcmd session would prefer to change its site template copies (`PINI=NO`, and `OpenTCDetect` VAL 1 in place of its init record) when it moves to a measComp that holds these changes; its owner has not ruled.
 
 ## Scope
 
@@ -26,8 +26,9 @@ The common integration environment is Linux with the real measComp driver, EPICS
 | M1 | Scale, Filter and device information records empty after a start with the unit off | Carry-forward | Complete | No | | After an IOC start with the unit off, with the reconnect records loaded, the Scale, Filter, PollSleepMS, device information and calibration table records are valid and filled after the first connection without an IOC restart, on the real TC-32 and E-TC, and the fix is merged into `site`; the cause is found by the fixture cases of commit 82aca99 and the fix is commits ee5428e and bd6694c, merged into `site` as a174f28, which pass their fixture cases (T3, T4, T6); the real-unit check passed on ee5428e (T2, tcmd commit 30a9ce5) and on bd6694c for the E-TC `UnitCalTable` (T5, tcmd commit c65c45c), and is not run for the TC-32 bank records or a unit holding the field table, which the owner accepted on 2026-12-10; observed on the real TC-32 and E-TC on 2026-12-07; [detail](#m1---scale-filter-and-device-information-records-empty-after-a-start-with-the-unit-off) |
 | M6 | First value of the thermocouple type and open detection at a start without an autosave file | Carry-forward | Complete | No | | At an IOC start without an autosave file the unit receives the type and open detection the database gives `TCType` and `OpenTCDetect`, with the unit on, and with the unit off when the reconnect records are loaded, and the fix is merged into `site`; the driver holds no default for the two parameters and the template gives type J and detection disabled (commit a4c356b), whose fixture cases pass and fail on the prior driver (T1, T2), merged into `site` as c5f4c30; no real-unit check is required, decided 2026-12-11; a first start on the real TC-32 changed type K to J on 2026-12-07; issue #17, closed; [detail](#m6---first-value-of-the-thermocouple-type-and-open-detection-at-a-start-without-an-autosave-file) |
 | M7 | Repeated writes of the type and open detection at a start and at a recovery | Carry-forward | Complete | No | | With the reconnect records loaded and `PINI=NO`, each connection (a start with the unit on or off, a recovery) sends one type write and one open detection write per record, a put of the held value still reaches the unit, and the fix is merged into `site`; the reconnect records are the single writer, the `PINI` of the four temperature output records is the macro `$(PINI=YES)`, and the driver restore no longer writes the type and open detection, in commit f5a90aa, whose fixture cases pass and fail on the prior driver (T1-T3), merged into `site` as 017ec97 on 2026-12-17; decided with the tcmd and EPICS-env sessions on 2026-12-11; issue #18, closed; [detail](#m7---repeated-writes-of-the-type-and-open-detection-at-a-start-and-at-a-recovery) |
+| M9 | Poll time record valid while the unit is disconnected | Carry-forward | In progress | No | | While the unit is disconnected `PollTimeMS` shows an alarm as the measured value records do, and after the reconnection it shows the new poll duration without an alarm, verified with a fixture case that fails on the driver before the change and on the real TC-32 by the tcmd session, and the fix is merged into `site`; observed on the real TC-32 on 2026-12-24 with 1f3d7ad; issue #19; [detail](#m9---poll-time-record-valid-while-the-unit-is-disconnected) |
 
-Current status: three Complete.
+Current status: three Complete, one In progress.
 
 ### Assignment History
 
@@ -263,6 +264,83 @@ Observed State: CLOSED
 Observed Labels: enhancement
 Observed Milestone: none
 Last Compared: 2026-12-17T19:06:50Z
+
+#### M9 - Poll Time Record Valid While The Unit Is Disconnected
+
+Origin: 84122eb / M9
+Identity History: none
+GitHub Issue: [#19](https://github.com/jeonghanlee/measComp/issues/19)
+Status: In progress
+
+##### Summary
+
+While a network unit is disconnected, the record `$(P)PollTimeMS` of `measCompApp/Db/measCompDevice.template` keeps the last poll duration measured before the loss, with no alarm and the time stamp of the loss. The tcmd session observed this on the real TC-32 on 2026-12-24 with measComp 1f3d7ad and EPICS Base 7.0.10, through an outage of 3 hours. `MultiFunction::setInputStatus()` in `measCompApp/src/drvMultiFunction.cpp` sets the status of `temperatureInValue_`, `voltageInValue_`, `analogInValue_`, `digitalInput_`, `counterCounts_` and `coldJunctionValue_`, to disconnected at a failed `connect()` and in `disconnect()` and to error at a read error while the unit stays connected, but not of `pollTimeMS_`; the poll loop sets `pollTimeMS_` only while the unit is connected, and the record has `SCAN` set to `I/O Intr`. `setDoubleParam()` does not change the status of a parameter (`paramVal::setDouble()` in asyn), so the status must also be set back to success when the poll loop writes a new duration.
+
+##### Scope
+
+`pollTimeMS_` carries the disconnected status while the unit is disconnected and the success status after the first poll of a connection, so `PollTimeMS` shows the same alarm as the measured value records while the unit is off and no alarm after the reconnection.
+
+Out of scope: the status of the other device information parameters.
+
+##### Completion Criteria
+
+- While the unit is disconnected, `PollTimeMS` has the severity `INVALID`, as the temperature records do; after the reconnection it has a new value with the severity `NO_ALARM`.
+- A fixture case checks both and fails on the driver before the change.
+- The existing fixture cases pass.
+- The same behavior is observed on the real TC-32 by the tcmd session.
+- The fix is merged into `site`.
+
+##### Dependencies And Decisions
+
+- Decision Date: 2026-12-24. The owner chose to fix the observation, filed as issue #19, to verify it on the real TC-32 with the tcmd session, and to tell the EPICS-env and tcmd sessions of the plan.
+- Decision Date: 2026-12-25. The owner accepted the test size: the four checks of the new case, three mutations for the checks that pass on the driver before the change, and one run of every case for T3.
+- Decision Date: 2026-12-25. The owner directed that the description of `$(P)PollTimeMS` in `docs/source/measCompMultiFunctionDoc.rst` and the case list of `--case` in the help text of `tests/test_reconnect.pl` match the code (item 3).
+- Decision Date: 2026-12-25. The owner chose to run T4 before the merge: the tcmd session runs only a measComp installed in the lab tree, so the lab EPICS-env session installs the pushed branch commit as its own `measComp-<hash>` directory, which its owner agreed to on 2026-12-25.
+
+##### Implementation Plan
+
+Plan Status: accepted
+Plan Acceptance: 2026-12-24; accepted by the owner after two second-person review passes on the working tree, with items 1 to 4 as written (now 1, 2, 4 and 5); item 3 added on 2026-12-25 by the owner's direction
+Implementation Authorization: 2026-12-24; the owner authorized the implementation of those items on a branch; 2026-12-25 for item 3
+Superseded Plan Artifacts: none
+
+1. In `measCompApp/src/drvMultiFunction.cpp`, set the status of `pollTimeMS_` to disconnected at a failed `connect()` and in `disconnect()`, not in `setInputStatus()`, which also runs at a read error while the unit stays connected, and set it to success where the poll loop sets the new duration; on the branch `fix-poll-time-status`.
+2. Add a fixture case to `tests/test_reconnect.pl` that loads `measCompDevice.template` through the environment variable `RECONNECT_DEVICE` of `tests/reconnect_ioc.cpp`, takes the unit offline and back, and reads the value, severity and time stamp of `PollTimeMS` in both states with the `RECORD` command of the test IOC; describe it in `tests/README.md`.
+3. State in the description of `$(P)PollTimeMS` in `docs/source/measCompMultiFunctionDoc.rst` that the record is INVALID while the device is disconnected and that a read error without a disconnection does not change its alarm, and list every case of the script in the `--case` help text of `tests/test_reconnect.pl`.
+4. Run T1 to T3, push the commit, send its full hash to the lab EPICS-env session, which installs it in the lab tree as its own `measComp-<hash>` directory before the merge, then ask the tcmd session to run T4 on the real TC-32 with that directory.
+5. The owner decides when the branch is merged into `site`.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Run the new case on the change: start with the unit on, take it offline, then bring it back, and read the severity and value of `PollTimeMS` in each state. | Common integration environment with the TC32 fixture | `INVALID` while offline; `NO_ALARM` and a new value after the reconnection. |
+| T2 | Control | Run the new case on the driver before the change (1f3d7ad). | Common integration environment | The offline check fails: `PollTimeMS` stays at `NO_ALARM`. |
+| T3 | Regression | Run every existing fixture case on the change. | Common integration environment with the TC32 and E-TC fixtures | Every case passes. |
+| T4 | System | With the IOC running, power the unit off for longer than one reconnect attempt and back on, and read the severity, value and time stamp of `PollTimeMS` in each state. | Real TC-32 with the tcmd session, the commit of the change installed in the lab tree as its own `measComp-<hash>` directory | `INVALID` while the unit is off; `NO_ALARM` and a new value with a new time stamp after the recovery. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | 2026-12-25T09:47Z, 10:01Z in T3, 10:01Z with the final test script | Working tree of the branch `fix-poll-time-status` (driver change of item 1) exported and built in a scratch directory; EPICS Base 7.0.10, asyn 4.46.0, ULDAQ of the lab tree; the last run with the final test script, whose code part equals that of the first two | Pass: the four checks of `poll-time-status` pass in the three runs (the output of the first was replaced by the run in T3); `PollTimeMS` INVALID while disconnected, valid with a time 2.02 s and 1.92 s after the moment the unit was switched back on, and valid during the armed bad-size fault on the digital input command, with the port connected and the digital input and temperature records INVALID | Runner output of each run |
+| T2 | 2026-12-25T09:46Z | The same tree with the driver of 1f3d7ad, built separately, with the test script of the change | Pass: the case fails at `poll time invalid while disconnected`, `PollTimeMS` at severity 0 with the port disconnected; `poll time valid while connected` passes. The mutations `no-poll-time`, `poll-time-stays-invalid` and `poll-time-read-error` of `tests/README.md`, each built from a copy of the change whose built source hash matches the mutated file, fail at `poll time valid while connected`, `poll time valid with a time after the recovery` and `poll time valid during a read error without a disconnection` (09:48Z) | Runner output of each run |
+| T3 | 2026-12-25T09:49Z-10:01Z | Same build as T1 | Pass: 50 cases, 1239 checks, 0 failed: every case of `tests/test_reconnect.pl`, the new case included, the enum and bounds cases run with `measCompAnalogIn.template` | Runner output of each case |
+| T4 | pending | | | |
+
+##### Closure Evidence
+
+- none yet
+
+##### GitHub Projection
+
+Title: Mark the poll time record invalid while the unit is disconnected
+Labels: bug
+GitHub Milestone: none
+Observed State: OPEN
+Observed Labels: bug
+Observed Milestone: none
+Last Compared: 2026-12-24
 
 ## Backlog
 
