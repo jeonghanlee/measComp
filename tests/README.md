@@ -679,6 +679,14 @@ docker run --rm --network none -v "$PWD":/w:ro jeonghanlee/rocky8-epics:1.1.0 ba
 docker run --rm --network none -v "$PWD":/w:ro jeonghanlee/rocky8-epics:1.1.0 bash -c 'B=/opt/epics/1.3.0/rocky-8.10/7.0.10; for f in measCompApp/src/drvMultiFunction.cpp tests/reconnect_ioc.cpp; do g++ -Wall -Wextra -fsyntax-only -Wno-write-strings -Wno-unused-parameter -I$B/base/include -I$B/base/include/os/Linux -I$B/base/include/compiler/gcc -I$B/modules/asyn-4.46.0/include -I$B/vendor/include -I/w/measCompApp/src /w/$f; done'
 ```
 
+## Poll time status
+
+The case `poll-time-status` sets `RECONNECT_DEVICE`, so the test IOC loads `measCompDevice.template`, and reads `TEST:PollTimeMS` with the `RECORD` command of the test IOC. It starts with a network TC32 on and requires the record to be valid with a value; after an EOF fault that disconnects the port, confirmed from the temperature records, it requires `INVALID`; after the unit returns it requires the record to be valid with a time stamp later than the moment the unit was switched back on; with the bad-size fault kept armed on the digital input command, confirmed from the digital input and temperature records while the port stays connected, it requires the record to stay valid. Run it in the namespace shell of the cases above with the same `TEMPLATE`, `IOC`, `DBD` and `RUNNER`:
+
+```bash
+timeout 120s perl "$RUNNER" --case poll-time-status "$IOC" "$DBD" "$TEMPLATE" "$BUILD/poll-time-status.log"
+```
+
 ## Negative controls
 
 Apply each change separately to a scratch copy of the named source, rebuild
@@ -698,6 +706,9 @@ driver defect.
 | `no-digital-disconnect` | Omit the connection-error transition in `writeUInt32Digital` | `digital word error disconnects immediately` in `digital-word` |
 | `overwrite-bit-error` | Remove the output bit loop's first-error break | `digital bit write preserves transport error` in `digital-bits` |
 | `disconnect-any-error` | Disconnect on every digital vendor error | `digital non-transport error keeps connection` in `digital-control` |
+| `no-poll-time` | Remove the poll loop's write of `pollTimeMS_` | `poll time valid while connected` in `poll-time-status` |
+| `poll-time-stays-invalid` | Remove the poll loop's success status of `pollTimeMS_` | `poll time valid with a time after the recovery` in `poll-time-status` |
+| `poll-time-read-error` | Add `pollTimeMS_` to the parameters of `setInputStatus` | `poll time valid during a read error without a disconnection` in `poll-time-status` |
 | `no-enum-callback` | Omit enum publication | `startup TEST:A0Range record enums` in an offline enum case |
 | `enum-address-zero` | Publish enums only at address 0 | `startup TEST:A7Range record enums` in `enum-e1608-offline` |
 | `early-enum-callback` | Publish before `interruptAccept` without deferring | `startup TEST:A0Range record enums` in `enum-e1608-init` |
