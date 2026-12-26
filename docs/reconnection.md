@@ -28,7 +28,9 @@ error messages enabled.
 
 On a transport failure, the driver closes the vendor connection, notifies asyn
 of disconnection, and sends error callbacks. Input records using I/O Intr retain
-their last valid values with INVALID severity. Successful reads after reconnect
+their last valid values with INVALID severity; `PollTimeMS` of `measCompDevice.template`
+does the same, and shows a new poll duration without alarm after the first poll of a
+connection. Successful reads after reconnect
 clear their input errors. `LAST_ERROR_MESSAGE` records the most recent error and
 is cleared on connection or polling recovery. It is diagnostic text, not a
 replacement for each input record's alarm status.
@@ -72,10 +74,13 @@ load order are described in the header of the template and in the thermocouple s
 the user documentation. A site record that follows the value of `Scale` through a
 channel-process link (`CP` or `CPP`), as a site database that converts limits with the
 scale does, sees `Scale` go from INVALID to NO_ALARM at the first connection of an IOC
-started with the device off, and a conversion that disables its record on an alarm
-change disables it for a few seconds at that connection; the shipped templates have no
-such link, and a recovery after a loss does not show it, because `Scale` is already
-without alarm then. Waveform acquisition
+started with the device off when `measCompTemperatureIn.template` is loaded with the
+default `PINI=YES`, because the failed PINI write leaves `Scale` INVALID, and a
+conversion that disables its record on an alarm change disables it for a few seconds at
+that connection. With `PINI=NO`, as the reconnect template requires, `Scale` and `Filter`
+are not processed before the first connection and show no alarm. The shipped templates
+have no such link, and a recovery after a loss does not show it, because `Scale` is
+already without alarm then. Waveform acquisition
 and generation are marked stopped; output commands are not automatically replayed.
 
 ## Analog enum initialization

@@ -1606,6 +1606,7 @@ asynStatus MultiFunction::connect(asynUser *pasynUser)
       ULMutex.unlock();
       reportError(status, "connect", "Device connection failed");
       setInputStatus(asynDisconnected);
+      setParamStatus(pollTimeMS_, asynDisconnected);
       return asynDisconnected;
     }
     connected_ = true;
@@ -1644,6 +1645,7 @@ asynStatus MultiFunction::disconnect(asynUser *pasynUser)
   setBankSettingStatus(asynDisconnected);
   ULMutex.unlock();
   setInputStatus(asynDisconnected);
+  setParamStatus(pollTimeMS_, asynDisconnected);
   notifyConnection(false);
   for (int addr=0; addr<MAX_SIGNALS; addr++) callParamCallbacks(addr);
   return asynSuccess;
@@ -3231,6 +3233,7 @@ void MultiFunction::pollerThread()
     ULMutex.lock();
     endTime = epicsTime::getCurrent();
     setDoubleParam(pollTimeMS_, (endTime-startTime)*1000.);
+    setParamStatus(pollTimeMS_, asynSuccess);
     startTime = epicsTime::getCurrent();
 
     // Read the digital inputs

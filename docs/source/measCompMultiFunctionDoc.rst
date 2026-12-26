@@ -626,7 +626,8 @@ This database is loaded once for each module.
     - ai
     - asynFloat64
     - POLL_TIME_MS
-    - The actual time for the last poll cycle in ms.
+    - The actual time for the last poll cycle in ms. INVALID while the device is disconnected; a read error
+      that does not disconnect the device does not change its alarm.
   * - $(P)PollSleepMS
     - ao
     - asynFloat64

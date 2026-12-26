@@ -7,6 +7,10 @@ record(ai,"$(P)$(R)")
     field(PREC, "$(PREC)")
 }
 
+# Scale and Filter are held by the driver and passed with each temperature read; the unit does not store
+# them. Their records start defined at VAL 0, so they show no alarm before a write. Where
+# measCompTemperatureInReconnect.template is loaded, load this template with PINI=NO; the reconnect
+# records then write both at every connection.
 record(mbbo,"$(P)$(R)Scale")
 {
     field(PINI, "$(PINI=YES)")

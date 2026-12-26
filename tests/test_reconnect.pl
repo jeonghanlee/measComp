@@ -46,7 +46,8 @@ my %CASES = map { $_ => 1 } qw(reconnect digital-word digital-control digital-po
     temperature-write-count-on temperature-write-count-off
     temperature-first-start-on temperature-first-start-on-reapply temperature-first-start-off-reapply
     temperature-first-start-default
-    temperature-calibration-reported etc-calibration-reported etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle);
+    temperature-calibration-reported etc-calibration-reported etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle
+    poll-time-status);
 my $SENSOR_DISABLED = 1073741824;
 my $SENSOR_THERMOCOUPLE = 2;
 my $TC_TYPE_K = 2;
@@ -82,6 +83,9 @@ my $EPICS_EPOCH_OFFSET = 631152000;
 my $FIXTURE_HOSTNAME = 'fixture-a';
 my @ANALOG_FIELDS = qw(bounds_status low high raw value slope offset egul eguf udf severity pact linear timestamp);
 my $ANALOG_TOLERANCE = 1e-10;
+my $POLL_TIME_RECORD = 'TEST:PollTimeMS';
+my $POLL_TIME_OFFLINE = 2;
+my $DIGITAL_IN_COMMAND = 0x00;
 
 sub now {
     return clock_gettime(CLOCK_MONOTONIC);
@@ -1707,6 +1711,60 @@ sub exercise_cold_start {
     return;
 }
 
+# Reads the poll time record until it was processed after the given wall-clock time or the recovery timeout
+# ends, and returns the last reading, so that an unchanged record is judged instead of ending the case.
+sub poll_time_after {
+    my ($run, $after) = @_;
+    my $deadline = now() + $RECOVERY_TIMEOUT;
+    my $reading = record_values($run, $POLL_TIME_RECORD);
+    while ($reading->{time} <= $after && now() < $deadline) {
+        pause($run, 0.1);
+        $reading = record_values($run, $POLL_TIME_RECORD);
+    }
+    return $reading;
+}
+
+# The poll-time case checks the status of the poll duration record of a network TC32: valid while the unit is
+# connected, invalid while it is disconnected, valid with a time after the recovery once the unit returns, and
+# still valid while a digital input read fails without a connection error. The disconnection and the read
+# error are confirmed from the temperature and digital input records before the poll time record is judged.
+sub exercise_poll_time {
+    my ($run) = @_;
+    my $device = $run->{device};
+    read_prefix($run, 'READY');
+    healthy($run, $device->{temperature});
+    my $connected = poll_time_after($run, Time::HiRes::time());
+    check($run, 'poll time valid while connected', $connected->{severity} == 0 && $connected->{undefined} == 0
+        && $connected->{value} > 0, $connected);
+
+    $device->{fault} = [$DIGITAL_IN_COMMAND, 'eof'];
+    my $lost = wait_for($run, sub { my ($state) = @_; return $state->{connected} == 0 && $state->{severity} == 3; });
+    pause($run, $POLL_TIME_OFFLINE);
+    my $offline = record_values($run, $POLL_TIME_RECORD);
+    check($run, 'poll time invalid while disconnected', $offline->{severity} == 3,
+        {poll_time => $offline, state => $lost, fault => $device->{faults}[-1]});
+
+    my $restored_at = Time::HiRes::time();
+    $device->{online} = 1;
+    my $recovered = healthy($run, $device->{temperature});
+    my $returned = poll_time_after($run, $offline->{time});
+    check($run, 'poll time valid with a time after the recovery', $returned->{severity} == 0
+        && $returned->{time} > $restored_at, {poll_time => $returned, restored_at => $restored_at, state => $recovered});
+
+    $device->{fault} = [$DIGITAL_IN_COMMAND, 'bad-size', 1];
+    my $failing = wait_for($run, sub {
+        my ($state) = @_;
+        return $state->{connected} == 1 && $state->{digital_severity} == 3;
+    });
+    my $read_error = poll_time_after($run, Time::HiRes::time());
+    my $still = state($run);
+    $device->{fault} = undef;
+    check($run, 'poll time valid during a read error without a disconnection', $read_error->{severity} == 0
+        && $still->{connected} == 1 && $still->{digital_severity} == 3,
+        {poll_time => $read_error, state => $still, exposure => $failing, fault => $device->{faults}[-1]});
+    return;
+}
+
 # The E-TC cases run the same IOC against the ETC fixture, which has 8 thermocouple channels, one measurement
 # byte for the whole unit and no EXP-32. The first connection case checks that the 8 channels are read, the
 # sensor case that an E-TC holds the thermocouple type written before the sensor of a channel was disabled
@@ -2435,6 +2493,11 @@ sub main {
             $run->{device}{online} = 1 if $case eq 'temperature-reapply-cycle';
             $run->{reapply} = 1;
         }
+        elsif ($case eq q(poll-time-status)) {
+            $run->{device} = TC32->new();
+            $run->{device}{online} = 1;
+            $run->{device_records} = 1;
+        }
         else { $run->{device} = ($run->{model} // '') eq 'e1608' ? E1608->new() : TC32->new(); }
         $run->{device}{online} = 1 if $case =~ /-online\z/;
         launch_ioc($run, $executable, $dbd, $template);
@@ -2452,6 +2515,7 @@ sub main {
         elsif ($case =~ /\Atemperature-write-count-/) { exercise_write_count($run); }
         elsif ($case =~ /\Atemperature-first-start-/) { exercise_first_start($run); }
         elsif ($case =~ /\Atemperature-cold-start/) { exercise_cold_start($run); }
+        elsif ($case eq q(poll-time-status)) { exercise_poll_time($run); }
         elsif ($case eq q(etc-connect)) { exercise_etc_connect($run); }
         elsif ($case eq q(etc-sensor)) { exercise_etc_sensor($run); }
         elsif ($case eq q(etc-reapply-offline)) { exercise_etc_reapply_offline($run); }
@@ -2507,7 +2571,7 @@ Print usage and exit successfully.
 
 =item --case NAME
 
-Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, temperature-write-count-on, temperature-write-count-off, etc-connect, etc-sensor, etc-reapply-offline, etc-calibration or etc-calibration-cycle. Each invocation creates a fresh IOC and its external fixtures.
+Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, temperature-cold-start-reapply, temperature-cold-start-online, temperature-cold-start-values, temperature-write-count-on, temperature-write-count-off, temperature-first-start-on, temperature-first-start-on-reapply, temperature-first-start-off-reapply, temperature-first-start-default, temperature-calibration-reported, etc-calibration-reported, etc-connect, etc-sensor, etc-reapply-offline, etc-calibration, etc-calibration-cycle or poll-time-status. Each invocation creates a fresh IOC and its external fixtures.
 
 Enum cases compare all record enum states with public driver reads and model-specific expected values, write every supported selection through the record, and check RVAL, SDEF, asynchronous completion, alarm severity and public driver readback. They repeat two transport failures and reconnects. The init case holds the real IOC after record initialization, enables device responses, proves connection while interruptAccept is zero, and resumes IOC initialization.
 
@@ -2530,6 +2594,8 @@ The temperature-sensor case writes thermocouple type K to channel 0 of a network
 The temperature-reapply-offline case starts the IOC with a network TC32 off, sets the type and open detection records of the 32 channels while the port is disconnected, requires the records to keep their values, switches the device on and requires each channel to hold the type of its record and bank 0 the open detection of its records at the first connection, with bank 32 and the channels 32 to 63 unchanged. The temperature-reapply-cycle case writes the same records to a connected device, makes the device lose its configuration and reconnect, and requires the types and the open detection to be restored and no type write after the reconnect to disagree with the records. Both load the asyn record of the port and measCompTemperatureInReconnect.template for the 32 channels, which the test IOC does only when the case asks for it.
 
 The etc-connect, etc-sensor and etc-reapply-offline cases run the same IOC against the ETC fixture, an E-TC with 8 thermocouple channels. The test IOC loads the temperature records of the 8 channels when RECONNECT_ETC is set in its environment, which the test script does for these cases. etc-connect starts with the unit off, switches it on, and requires the 8 temperature records to show the fixture value with severity 0, one temperature request that covers all 8 channels, an open channel that reads -9999 and stays valid beside a disabled channel that reads -11111 with the other channels unchanged, and no unsupported fixture command. etc-sensor does for channel 0 of the E-TC what temperature-sensor does for a TC32 and requires the other 7 channels to keep type J. etc-reapply-offline does for the 8 channels what temperature-reapply-offline does for 32: it loads measCompTemperatureInReconnect.template and requires the types and the open detection of the unit at the first connection. The test IOC also loads measCompTemperatureCalibration.template with the record name Unit for the E-TC cases. etc-calibration reads the calibration table and both dates at the first connection, writes the Field state through the record beside a disabled open detection and requires the calibration bit to be set with the open detection bit unchanged, then writes the Factory state and requires the result that the ULDAQ source gives (the calibration bit stays set and the open detection bit is cleared), which fails once ULDAQ is corrected. etc-calibration-cycle starts with the unit off, writes the Field state, lets the unit lose its configuration and change both dates in a reconnection, and requires the table to be written back and the dates to be read again.
+
+The poll-time-status case loads measCompDevice.template through RECONNECT_DEVICE and reads TEST:PollTimeMS of a network TC32. It requires the record to be valid with a value while the unit is connected, INVALID while the unit is disconnected after an EOF, valid with a time stamp later than the moment the unit returns, and valid while a digital input read fails with the bad-size fault kept armed and the port stays connected. The disconnection and the read error are confirmed from the temperature and digital input records before the poll time record is judged.
 
 =back
 
