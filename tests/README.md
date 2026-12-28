@@ -90,7 +90,10 @@ lock because queued I/O is rejected while disconnected; it does not replace
 any driver or library function. Every failed write must preserve the last
 successful type, both before and after recovery.
 Auto-connect is disabled for six seconds to verify that it prevents retries;
-port disable and enable must stop and resume polling. The fixture rejects
+port disable and enable must stop and resume polling. The test IOC answers a
+disable only after a read through the driver interface, which waits for the
+driver mutex that the poller holds for a whole poll, so the poll in progress
+has finished when the request count is taken. The fixture rejects
 unexpected protocol commands and requests for absent EXP-32 channels.
 
 ## Digital write cases
@@ -191,8 +194,9 @@ without analog samples, the records must remain undefined and INVALID.
 
 E-1608 cases apply Range and Type through the shipped records after enums
 arrive, including reapplying settings whose PINI writes failed while offline.
-The fixture supplies raw counts 32768, 0 and 65535 through real Ethernet
-responses. Periodic and I/O Intr records must receive fresh samples with
+The fixture supplies raw counts 0, 65535 and 32768 through real Ethernet
+responses; each differs from the count answered before it, so a sample from a
+request sent before the count was set cannot satisfy a check. Periodic and I/O Intr records must receive fresh samples with
 correct RVAL, ESLO, EOFF and VAL, first for limits -10..10 and then 2..7.
 The same measurements repeat after an observed TCP EOF and reconnect.
 Additional checks cover a two-sample I/O Intr average, manual SLOPE coefficients,
@@ -203,8 +207,9 @@ For the original-behavior control, keep the final runner, fixtures, IOC binary
 and dependencies identical, but pass a scratch copy of the original
 `measCompAnalogIn.template` using `asynInt32Average`. Both online cases must
 pass. Offline TC32 must fail the startup coefficient assertion; offline E-1608
-must reach the raw-32768 response and fail its startup engineering-value
-assertion. Setup errors or absent sample traffic do not count as detecting
+must reach the first raw response, count 0, and fail its startup coefficient
+assertion; at count 0 the engineering value equals the offset whatever the
+slope, so that assertion still passes. Setup errors or absent sample traffic do not count as detecting
 the conversion defect.
 
 ## MAC rediscovery cases

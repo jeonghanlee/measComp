@@ -86,6 +86,31 @@ static void readTC(int address, bool cached)
     std::printf("TCREAD %d %d\n", status, value);
 }
 
+// Enables or disables a port. A disable returns only after a read through the driver interface, which takes
+// the driver mutex that the poller holds for a whole poll, so the poll in progress has finished and sent no
+// further request when the result is printed; the next poll sees the port disabled.
+static int enablePort(const char *port, int value)
+{
+    int status = asynEnable(port, -1, value);
+    if (status || value) return status;
+    asynUser *user = 0;
+    epicsInt32 model = 0;
+    asynStatus waited = pasynInt32SyncIO->connect(port, 0, &user, "MODEL_NUMBER");
+    if (waited == asynSuccess) {
+        asynInterface *interface = pasynManager->findInterface(user, asynInt32Type, 1);
+        waited = interface ? pasynManager->lockPort(user) : asynError;
+        if (waited == asynSuccess) {
+            asynInt32 *int32 = static_cast<asynInt32 *>(interface->pinterface);
+            // Only the pass through the driver mutex matters; the value and its status are not used, because
+            // the parameter is undefined before the first connection.
+            int32->read(interface->drvPvt, user, &model);
+            waited = pasynManager->unlockPort(user);
+        }
+    }
+    if (user) pasynInt32SyncIO->disconnect(user);
+    return waited == asynSuccess ? 0 : -1;
+}
+
 static int writeDigital(const char *parameter, unsigned int value, unsigned int mask)
 {
     return pasynUInt32DigitalSyncIO->writeOnce("DAQ", 1, value, mask, 2.0, parameter);
@@ -479,9 +504,9 @@ int main(int argc, char **argv)
         else if (std::sscanf(command, "AUTO %d", &value) == 1)
             std::printf("RESULT %d\n", asynAutoConnect("DAQ", -1, value));
         else if (std::sscanf(command, "ENABLEB %d", &value) == 1)
-            std::printf("RESULT %d\n", portB ? asynEnable("DAQ2", -1, value) : -1);
+            std::printf("RESULT %d\n", portB ? enablePort("DAQ2", value) : -1);
         else if (std::sscanf(command, "ENABLE %d", &value) == 1)
-            std::printf("RESULT %d\n", asynEnable("DAQ", -1, value));
+            std::printf("RESULT %d\n", enablePort("DAQ", value));
         else if (std::sscanf(command, "READTC %d", &value) == 1)
             readTC(value, false);
         else if (std::sscanf(command, "CACHETC %d", &value) == 1)

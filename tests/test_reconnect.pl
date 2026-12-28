@@ -466,9 +466,12 @@ sub wait_analog {
     die 'deadline exceeded waiting for analog sample: ' . $JSON->encode($observed) . "\n";
 }
 
+# Checks each raw value through the device path. Every value differs from the one the fixture answered
+# before it, so a sample from a request sent before the value was set cannot satisfy the check; the first
+# value is not 32768, the default answer of the E-1608 fixture.
 sub verify_raw_values {
     my ($run, $phase) = @_;
-    for my $raw (32768, 0, 65535) {
+    for my $raw (0, 65535, 32768) {
         my @previous = map { analog_snapshot($run, $_)->{timestamp} } (0, 1);
         my $start = scalar @{$run->{device}{traffic}};
         $run->{device}{analog_raw} = {0 => $raw, 1 => $raw};
@@ -589,10 +592,19 @@ sub exercise_bounds {
         my $passive = wait_analog($run, 2, 32768, undef, 1);
         check($run, 'passive input has a valid sample before no-sample check',
             near($passive->{value}, -10 + 32768 * 20 / 65535), $passive);
+        my $disable_sent = now();
         check($run, 'disable polling for no-sample check', command($run, 'ENABLE 0') eq 'RESULT 0', 'ENABLE 0');
+        my $disable_done = now();
         my $requests = $device->{requests};
+        my $traffic_mark = scalar @{$device->{traffic}};
         pause($run, 0.25);
-        check($run, 'polling stopped before no-sample check', $requests == $device->{requests}, $device->{requests});
+        check($run, 'polling stopped before no-sample check', $requests == $device->{requests},
+            {requests_at_mark => $requests, requests => $device->{requests}, disable_sent => $disable_sent,
+             disable_done => $disable_done, window_end => now(), traffic_mark => $traffic_mark,
+             earlier_traffic => [map { {command => $_->{command}, time => $_->{time}} }
+                 @{$device->{traffic}}[($traffic_mark > 6 ? $traffic_mark - 6 : 0) .. $traffic_mark - 1]],
+             later_traffic => [map { {command => $_->{command}, time => $_->{time}} }
+                 @{$device->{traffic}}[$traffic_mark .. $#{$device->{traffic}}]]});
         put_analog($run, 2, 'PROC', 1);
         my $before = analog_snapshot($run, 2);
         put_analog($run, 2, 'PROC', 1);
@@ -2378,12 +2390,6 @@ sub exercise {
     check($run, 'autoconnect on recovers', 1, healthy($run, $device->{temperature}));
 
     check($run, 'disable port', command($run, 'ENABLE 0') eq 'RESULT 0', 'ENABLE 0');
-    $deadline = now() + 3;
-    while (now() < $deadline) {
-        my $requests = $device->{requests};
-        pause($run, 0.1);
-        last if $device->{requests} == $requests;
-    }
     my $requests = $device->{requests};
     pause($run, 0.5);
     check($run, 'disabled port stops polling', $device->{requests} == $requests, $device->{requests});
