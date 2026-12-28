@@ -47,7 +47,7 @@ my %CASES = map { $_ => 1 } qw(reconnect digital-word digital-control digital-po
     temperature-first-start-on temperature-first-start-on-reapply temperature-first-start-off-reapply
     temperature-first-start-default
     temperature-calibration-reported etc-calibration-reported etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle
-    poll-time-status temperature-type-refused);
+    poll-time-status temperature-type-refused temperature-type-retry);
 my $SENSOR_DISABLED = 1073741824;
 my $SENSOR_THERMOCOUPLE = 2;
 my $TC_TYPE_K = 2;
@@ -56,6 +56,10 @@ my $TYPE_WRITE_COMMAND = 0x15;
 my $FRAME_STATUS_PARAMETER = 2;
 my $FRAME_STATUS_BUSY = 3;
 my $TYPE_REFUSED_SETTLE = 0.5;
+my $REFUSED_WRITE_ATTEMPTS = 5;
+my $REFUSED_WRITE_WAIT = 0.05;
+my $TYPE_RECORD = 'TEST:T0TCType';
+my $TYPE_RECORD_STATE = 5;
 my $ALT_DISCOVERY_PORT = 54221;
 my $UNUSED_DISCOVERY_PORT = 54231;
 my $SILENT_ADDRESS = '192.0.2.3';
@@ -1477,7 +1481,7 @@ sub exercise_sensor {
 # The type-refused case makes the fixture refuse the type write of channel 0 as a real TC32 does: a
 # complete reply with a non-zero frame status and no payload. It checks the reply bytes, that the unit keeps
 # its type, that the port stays connected with valid temperatures, and that the next type write is applied.
-# The status the IOC returns for the refused write is recorded as evidence and not judged.
+# The fault stays armed through every attempt of the driver, and the IOC must return an error for the write.
 sub exercise_type_refused {
     my ($run) = @_;
     my $device = $run->{device};
@@ -1489,15 +1493,16 @@ sub exercise_type_refused {
         my $faults = @{$device->{faults}};
         my $mark = scalar @{$device->{traffic}};
         my $connections = $device->{connections};
-        $device->{fault} = [$TYPE_WRITE_COMMAND, 'status', 0, $status];
+        $device->{fault} = [$TYPE_WRITE_COMMAND, 'status', 1, $status];
         my $result = command($run, "TC $TC_TYPE_REFUSED");
+        $device->{fault} = undef;
         my ($request) = grep { $_->{command} == $TYPE_WRITE_COMMAND }
             @{$device->{traffic}}[$mark .. $#{$device->{traffic}}];
         my $expected = defined $request
             ? pack('CCCCv', 0xdb, $TYPE_WRITE_COMMAND | 0x80, $request->{frame}, $status, 0) : '';
         $expected .= chr((255 - unpack('%32C*', $expected)) & 255) if length $expected;
-        check($run, "type write is refused with frame status $status", !defined($device->{fault})
-            && @{$device->{faults}} == $faults + 1 && $device->{faults}[-1][1] eq 'status'
+        check($run, "type write is refused with frame status $status", $result =~ /\ARESULT [1-9]\d*\z/
+            && @{$device->{faults}} > $faults && $device->{faults}[-1][1] eq 'status'
             && defined $request && ($request->{reply} // '') eq unpack('H*', $expected),
             {ioc_result => $result, request => $request, expected_reply => unpack('H*', $expected)});
         check($run, "refused type write with status $status leaves the unit type",
@@ -1510,6 +1515,79 @@ sub exercise_type_refused {
     }
     check($run, 'type write is applied after the refusals', command($run, "TC $TC_TYPE_REFUSED") eq 'RESULT 0'
         && device_type($device, 0) == $TC_TYPE_REFUSED, unpack('H*', substr($device->{types}, 0, 4)));
+    return;
+}
+
+sub type_writes_since {
+    my ($device, $mark) = @_;
+    return grep { $_->{command} == $TYPE_WRITE_COMMAND } @{$device->{traffic}}[$mark .. $#{$device->{traffic}}];
+}
+
+sub type_write_evidence {
+    my (@writes) = @_;
+    return [map { {time => $_->{time}, fault => $_->{fault}, reply => $_->{reply}} } @writes];
+}
+
+# The type-retry case checks what the driver does when a TC32 refuses a type write. A write refused once
+# must be sent again after the wait and taken. A write refused at every attempt must be sent the set number
+# of times, return an error, leave the unit and the driver parameter at the old type, keep the port connected
+# and leave the type record in alarm. A write after the refusals end must be taken and clear the alarm.
+sub exercise_type_retry {
+    my ($run) = @_;
+    my $device = $run->{device};
+    read_prefix($run, 'READY');
+    healthy($run, $device->{temperature});
+    check($run, 'type retry starts from an accepted type K', command($run, "TC $TC_TYPE_K") eq 'RESULT 0'
+        && device_type($device, 0) == $TC_TYPE_K, unpack('H*', substr($device->{types}, 0, 4)));
+
+    my $mark = scalar @{$device->{traffic}};
+    $device->{fault} = [$TYPE_WRITE_COMMAND, 'status', 0, $FRAME_STATUS_BUSY];
+    my $result = command($run, "TC $TC_TYPE_REFUSED");
+    my @writes = type_writes_since($device, $mark);
+    check($run, 'type write refused once is taken at the next attempt', $result eq 'RESULT 0' && @writes == 2
+        && ($writes[0]{fault} // '') eq 'status' && !defined $writes[1]{fault}
+        && device_type($device, 0) == $TC_TYPE_REFUSED,
+        {result => $result, writes => type_write_evidence(@writes), unit => device_type($device, 0)});
+    my $gap = @writes == 2 ? $writes[1]{time} - $writes[0]{time} : undef;
+    check($run, 'type write waits before the next attempt', defined $gap && $gap >= $REFUSED_WRITE_WAIT,
+        {gap => $gap, wait => $REFUSED_WRITE_WAIT});
+
+    $mark = scalar @{$device->{traffic}};
+    my $connections = $device->{connections};
+    $device->{fault} = [$TYPE_WRITE_COMMAND, 'status', 1, $FRAME_STATUS_BUSY];
+    $result = command($run, "TC $TC_TYPE_K");
+    @writes = type_writes_since($device, $mark);
+    my $cached = command($run, 'READTC 0', 'TCREAD');
+    check($run, 'type write refused at every attempt returns an error after the set attempts',
+        $result =~ /\ARESULT [1-9]\d*\z/ && @writes == $REFUSED_WRITE_ATTEMPTS
+        && !grep({ ($_->{fault} // '') ne 'status' } @writes)
+        && device_type($device, 0) == $TC_TYPE_REFUSED && $cached eq "TCREAD 0 $TC_TYPE_REFUSED",
+        {result => $result, attempts => scalar(@writes), unit => device_type($device, 0), parameter => $cached});
+
+    $mark = scalar @{$device->{traffic}};
+    my $put = command($run, "PUT $TYPE_RECORD $TYPE_RECORD_STATE");
+    my $sent = wait_condition($run, sub { type_writes_since($device, $mark) >= $REFUSED_WRITE_ATTEMPTS; });
+    pause($run, $TYPE_REFUSED_SETTLE);
+    my $record = record_values($run, $TYPE_RECORD);
+    my $state = state($run);
+    check($run, 'refused type write leaves the type record in alarm and the port connected',
+        $sent && $record->{severity} == 3 && $state->{connected} == 1 && $state->{severity} == 0
+        && $device->{connections} == $connections && device_type($device, 0) == $TC_TYPE_REFUSED,
+        {put => $put, attempts => scalar(type_writes_since($device, $mark)), record => $record, state => $state,
+         connections => $device->{connections}, unit => device_type($device, 0)});
+
+    $device->{fault} = undef;
+    $mark = scalar @{$device->{traffic}};
+    $put = command($run, "PUT $TYPE_RECORD $TYPE_RECORD_STATE");
+    $sent = wait_condition($run, sub { type_writes_since($device, $mark) >= 1; });
+    pause($run, $TYPE_REFUSED_SETTLE);
+    @writes = type_writes_since($device, $mark);
+    $record = record_values($run, $TYPE_RECORD);
+    my $written = @writes ? hex(substr($writes[-1]{payload}, 0, 2)) : -1;
+    check($run, 'type write after the refusals is taken and clears the alarm', $sent && @writes == 1
+        && !defined $writes[0]{fault} && $record->{severity} == 0 && device_type($device, 0) == $written
+        && $written != $TC_TYPE_REFUSED,
+        {put => $put, writes => type_write_evidence(@writes), record => $record, unit => device_type($device, 0)});
     return;
 }
 
@@ -2502,7 +2580,7 @@ sub main {
         elsif ($case =~ /\Aendpoint-/) { setup_endpoint($run); }
         elsif ($case eq 'silent-device') { setup_silent($run); }
         elsif ($case eq 'read-error' || $case eq 'temperature-array' || $case eq 'temperature-diagnostics'
-            || $case eq 'temperature-sensor' || $case eq 'temperature-type-refused') {
+            || $case eq 'temperature-sensor' || $case eq 'temperature-type-refused' || $case eq 'temperature-type-retry') {
             $run->{device} = TC32->new();
             $run->{device}{online} = 1;
         }
@@ -2561,6 +2639,7 @@ sub main {
         elsif ($case eq 'temperature-diagnostics') { exercise_diagnostics($run); }
         elsif ($case eq 'temperature-sensor') { exercise_sensor($run); }
         elsif ($case eq 'temperature-type-refused') { exercise_type_refused($run); }
+        elsif ($case eq 'temperature-type-retry') { exercise_type_retry($run); }
         elsif ($case eq 'temperature-reapply-offline') { exercise_reapply_offline($run); }
         elsif ($case eq 'temperature-reapply-cycle') { exercise_reapply_cycle($run); }
         elsif ($case =~ /\Atemperature-write-count-/) { exercise_write_count($run); }
@@ -2622,7 +2701,7 @@ Print usage and exit successfully.
 
 =item --case NAME
 
-Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, temperature-cold-start-reapply, temperature-cold-start-online, temperature-cold-start-values, temperature-write-count-on, temperature-write-count-off, temperature-first-start-on, temperature-first-start-on-reapply, temperature-first-start-off-reapply, temperature-first-start-default, temperature-calibration-reported, etc-calibration-reported, etc-connect, etc-sensor, etc-reapply-offline, etc-calibration, etc-calibration-cycle, poll-time-status or temperature-type-refused. Each invocation creates a fresh IOC and its external fixtures.
+Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, temperature-cold-start-reapply, temperature-cold-start-online, temperature-cold-start-values, temperature-write-count-on, temperature-write-count-off, temperature-first-start-on, temperature-first-start-on-reapply, temperature-first-start-off-reapply, temperature-first-start-default, temperature-calibration-reported, etc-calibration-reported, etc-connect, etc-sensor, etc-reapply-offline, etc-calibration, etc-calibration-cycle, poll-time-status, temperature-type-refused or temperature-type-retry. Each invocation creates a fresh IOC and its external fixtures.
 
 Enum cases compare all record enum states with public driver reads and model-specific expected values, write every supported selection through the record, and check RVAL, SDEF, asynchronous completion, alarm severity and public driver readback. They repeat two transport failures and reconnects. The init case holds the real IOC after record initialization, enables device responses, proves connection while interruptAccept is zero, and resumes IOC initialization.
 
@@ -2648,7 +2727,9 @@ The etc-connect, etc-sensor and etc-reapply-offline cases run the same IOC again
 
 The poll-time-status case loads measCompDevice.template through RECONNECT_DEVICE and reads TEST:PollTimeMS of a network TC32. It requires the record to be valid with a value while the unit is connected, INVALID while the unit is disconnected after an EOF, valid with a time stamp later than the moment the unit returns, and valid while a digital input read fails with the bad-size fault kept armed and the port stays connected. The disconnection and the read error are confirmed from the temperature and digital input records before the poll time record is judged.
 
-The temperature-type-refused case arms the status fault of the fixture on the type write of a network TC32 (command 0x15), with frame status 3 and then 2, and writes a type to channel 0. It requires the reply to be the complete frame a refusing unit sends (the status, no payload), the unit to keep its type, the port to stay connected with valid temperatures and no new connection, and the next type write to be applied. The status the IOC returns for the refused write is kept in the evidence and not judged.
+The temperature-type-refused case arms the status fault of the fixture on the type write of a network TC32 (command 0x15), with frame status 3 and then 2, and writes a type to channel 0. It requires the reply to be the complete frame a refusing unit sends (the status, no payload), the unit to keep its type, the port to stay connected with valid temperatures and no new connection, and the next type write to be applied. The fault stays armed through every attempt of the driver, and the IOC must return an error for the write, which needs the ULDAQ patch that reports the refusal.
+
+The temperature-type-retry case checks the driver with the same fault: a type write refused once is sent again after at least 50 ms and taken; a write refused at every attempt is sent five times and returns an error, with the unit and the driver parameter at the old type; a put to the type record under that refusal leaves the record INVALID and the port connected; a put after the fault is cleared is taken with one request and clears the alarm.
 
 =back
 

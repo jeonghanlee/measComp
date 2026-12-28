@@ -13,8 +13,9 @@ UDP/TCP devices are simulated; internal driver and library functions run unchang
   package includes these modules; Rocky installations also need
   `perl-JSON-PP` and `perl-Digest-SHA` when using `perl-interpreter`.
 - EPICS Base 7.0.10 and asyn 4.45 or 4.46, including headers, libraries and Base build tools.
-- ULDAQ 1.2.2 built with the required TCP receive patch through
-  [`uldaq-env`](https://github.com/jeonghanlee/uldaq-env), as described in the
+- ULDAQ 1.2.2 built with the required patch through
+  [`uldaq-env`](https://github.com/jeonghanlee/uldaq-env) at commit d359f98 or later, which
+  also reports a refused TC-32 type write, as described in the
   [Linux vendor dependency](../docs/reconnection.md#linux-vendor-dependency).
 - Permission to create a user/network namespace and a dummy network interface.
 
@@ -694,10 +695,16 @@ timeout 120s perl "$RUNNER" --case poll-time-status "$IOC" "$DBD" "$TEMPLATE" "$
 
 ## Refused type write
 
-The case `temperature-type-refused` uses the `status` fault of `TC32.pm`, armed as `[$command, 'status', $keep, $value]`: the fixture answers the next request of that command with a complete checksummed reply that carries the frame status `$value` and no payload, does not apply the request, stays online and keeps the connection open. Armed without a non-zero `$value`, the fault is recorded as a fixture error. A real TC-32 answered a type write that followed another too closely in this way, with status 3 (`db 95 <frame> 03 00 00 <checksum>`). The case writes type K to channel 0, arms the fault on the type write (command 0x15) with status 3 and then 2, writes another type, and requires the reply bytes of a refusal, the unit still at type K, the port connected with valid temperatures and no new connection, and the next type write applied. ULDAQ 1.2.2 does not report the frame status of this write, so the status the IOC returns for the refused write is kept in the evidence and not judged. Run it in the namespace shell of the cases above with the same `TEMPLATE`, `IOC`, `DBD` and `RUNNER`:
+The case `temperature-type-refused` uses the `status` fault of `TC32.pm`, armed as `[$command, 'status', $keep, $value]`: the fixture answers the next request of that command with a complete checksummed reply that carries the frame status `$value` and no payload, does not apply the request, stays online and keeps the connection open. Armed without a non-zero `$value`, the fault is recorded as a fixture error. A real TC-32 answered a type write that followed another too closely in this way, with status 3 (`db 95 <frame> 03 00 00 <checksum>`). The case writes type K to channel 0, arms the fault on the type write (command 0x15) with status 3 and then 2, writes another type, and requires the reply bytes of a refusal, the unit still at type K, the port connected with valid temperatures and no new connection, and the next type write applied. The fault is kept armed through every attempt of the driver, and the IOC must return an error for the refused write, which needs the ULDAQ patch that reports the refusal. Run it in the namespace shell of the cases above with the same `TEMPLATE`, `IOC`, `DBD` and `RUNNER`:
 
 ```bash
 timeout 120s perl "$RUNNER" --case temperature-type-refused "$IOC" "$DBD" "$TEMPLATE" "$BUILD/type-refused.log"
+```
+
+The case `temperature-type-retry` checks what the driver does with a refusal. A type write refused once must be sent again and taken, with at least 50 ms between the two requests. A write refused at every attempt must be sent five times, return an error, and leave the unit and the driver parameter at the old type. A put to `TEST:T0TCType` under the same refusal must leave that record `INVALID` with the port connected, and a put after the fault is cleared must be taken with one request and clear the alarm.
+
+```bash
+timeout 120s perl "$RUNNER" --case temperature-type-retry "$IOC" "$DBD" "$TEMPLATE" "$BUILD/type-retry.log"
 ```
 
 ## Negative controls
@@ -722,6 +729,9 @@ driver defect.
 | `no-poll-time` | Remove the poll loop's write of `pollTimeMS_` | `poll time valid while connected` in `poll-time-status` |
 | `poll-time-stays-invalid` | Remove the poll loop's success status of `pollTimeMS_` | `poll time valid with a time after the recovery` in `poll-time-status` |
 | `poll-time-read-error` | Add `pollTimeMS_` to the parameters of `setInputStatus` | `poll time valid during a read error without a disconnection` in `poll-time-status` |
+| `retry-one-more` | Allow one more attempt in `setAIConfigRetry` | `type write refused at every attempt returns an error after the set attempts` in `temperature-type-retry` |
+| `retry-no-wait` | Remove the wait between attempts in `setAIConfigRetry` | `type write waits before the next attempt` in `temperature-type-retry` |
+| `retry-error-swallowed` | Return success from `setAIConfigRetry` when the last attempt is refused | `type write refused at every attempt returns an error after the set attempts` in `temperature-type-retry` |
 | `no-enum-callback` | Omit enum publication | `startup TEST:A0Range record enums` in an offline enum case |
 | `enum-address-zero` | Publish enums only at address 0 | `startup TEST:A7Range record enums` in `enum-e1608-offline` |
 | `early-enum-callback` | Publish before `interruptAccept` without deferring | `startup TEST:A0Range record enums` in `enum-e1608-init` |

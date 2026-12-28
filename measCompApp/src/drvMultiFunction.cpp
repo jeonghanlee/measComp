@@ -37,6 +37,11 @@
 #define RECONNECT_FAST_ATTEMPTS 3
 #define RECONNECT_DURATION_FACTOR 10.0
 #define RECONNECT_MAX_DELAY 60.0
+// A network TC-32 refuses a channel type write that follows another one too closely; the patched ULDAQ
+// library reports the refusal as ERR_DEV_NOT_READY.  The write is then sent again after
+// REFUSED_WRITE_DELAY seconds, at most REFUSED_WRITE_RETRIES more times, before the error is returned.
+#define REFUSED_WRITE_DELAY 0.05
+#define REFUSED_WRITE_RETRIES 4
 
 #ifdef _WIN32
   #include "cbw.h"
@@ -789,6 +794,7 @@ private:
   #ifdef _WIN32
     int boardNum_;
   #else
+    int setAIConfigRetry(AiConfigItem item, int addr, long long value);
     DaqDeviceHandle daqDeviceHandle_;
   #endif
   DaqDeviceDescriptor daqDeviceDescriptor_;
@@ -1651,6 +1657,21 @@ asynStatus MultiFunction::disconnect(asynUser *pasynUser)
   return asynSuccess;
 }
 
+#ifndef _WIN32
+// Writes an analog input configuration item.  A write that the device refuses (ERR_DEV_NOT_READY) is sent
+// again after REFUSED_WRITE_DELAY seconds, at most REFUSED_WRITE_RETRIES more times; the status of the
+// last attempt is returned, so a write that is still refused fails as any other write error does.
+int MultiFunction::setAIConfigRetry(AiConfigItem item, int addr, long long value)
+{
+  int status = ulAISetConfig(daqDeviceHandle_, item, addr, value);
+  for (int retry=0; status == ERR_DEV_NOT_READY && retry < REFUSED_WRITE_RETRIES; retry++) {
+    epicsThreadSleep(REFUSED_WRITE_DELAY);
+    status = ulAISetConfig(daqDeviceHandle_, item, addr, value);
+  }
+  return status;
+}
+#endif
+
 bool MultiFunction::isConnectionError(int status)
 {
   #ifdef _WIN32
@@ -2484,7 +2505,7 @@ asynStatus MultiFunction::writeInt32(asynUser *pasynUser, epicsInt32 value)
       // It seems to be necessary to reprogram the thermocouple type when switching from volts to TC
     #else
       long long configValue = (value == AI_CHAN_TYPE_VOLTAGE) ? AI_VOLTAGE : AI_TC;
-      status = ulAISetConfig(daqDeviceHandle_, AI_CFG_CHAN_TYPE, addr, configValue);
+      status = setAIConfigRetry(AI_CFG_CHAN_TYPE, addr, configValue);
     #endif
     reportError(status, functionName, "Setting analog input type");
     // It seems to be necessary to reprogram the thermocouple type when switching from volts to TC
@@ -2495,7 +2516,7 @@ asynStatus MultiFunction::writeInt32(asynUser *pasynUser, epicsInt32 value)
         #ifdef _WIN32
           status = cbSetConfig(BOARDINFO, boardNum_, addr, BICHANTCTYPE, ival);
         #else
-          status = ulAISetConfig(daqDeviceHandle_, AI_CFG_CHAN_TC_TYPE, addr, ival);
+          status = setAIConfigRetry(AI_CFG_CHAN_TC_TYPE, addr, ival);
         #endif
         reportError(status, functionName, "Set thermocouple type");
       }
@@ -2534,7 +2555,7 @@ asynStatus MultiFunction::writeInt32(asynUser *pasynUser, epicsInt32 value)
       status = cbSetConfig(BOARDINFO, boardNum_, addr, BICHANTCTYPE, value);
     #else
       // The enums for thermocouple types are the same on Windows and Linux
-      status = ulAISetConfig(daqDeviceHandle_, AI_CFG_CHAN_TC_TYPE, addr, value);
+      status = setAIConfigRetry(AI_CFG_CHAN_TC_TYPE, addr, value);
     #endif
     reportError(status, functionName, "Setting thermocouple type");
   }
@@ -2552,14 +2573,14 @@ asynStatus MultiFunction::writeInt32(asynUser *pasynUser, epicsInt32 value)
       // Sensor cannot be configured on UL for Windows
       status = NOERRORS;
     #else
-      status = ulAISetConfig(daqDeviceHandle_, AI_CFG_CHAN_TYPE, addr, value);
+      status = setAIConfigRetry(AI_CFG_CHAN_TYPE, addr, value);
     #endif
     reportError(status, functionName, "Setting temperature sensor");
     #ifndef _WIN32
       // Selecting a thermocouple input leaves the unit with its default type, so the saved type is sent again.
       if (!status && value == AI_TC && addr >= 0 && addr < MAX_SIGNALS && savedTCType_[addr] >= 0) {
         if (boardFamily_ == USB_TC32) epicsThreadSleep(0.01);
-        status = ulAISetConfig(daqDeviceHandle_, AI_CFG_CHAN_TC_TYPE, addr, savedTCType_[addr]);
+        status = setAIConfigRetry(AI_CFG_CHAN_TC_TYPE, addr, savedTCType_[addr]);
         reportError(status, functionName, "Restoring thermocouple type");
         if (!status) setIntegerParam(addr, thermocoupleType_, savedTCType_[addr]);
       }
