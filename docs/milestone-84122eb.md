@@ -7,7 +7,7 @@ Canonical branch or ref: site
 Git upstream: origin/site
 Remote tracker: none; GitHub milestone 2 of jeonghanlee/measComp, "Network thermocouple acquisition", is closed (2026-12-08), and issue [#16](https://github.com/jeonghanlee/measComp/issues/16) of row M4 is open with no milestone, as is issue [#19](https://github.com/jeonghanlee/measComp/issues/19) of row M9
 
-Next session entry point: Row M9 is In progress on the branch `fix-poll-time-status` (pushed at 3da6e60): items 1 to 4 are done and T1 to T4 passed on 2026-12-25; the owner chose on 2026-12-26 to merge; next, item 5, the merge into `site` (run by the owner), then the close of issue #19, the merge commit sent to the EPICS-env and tcmd sessions, and the 24-hour run of the tcmd session on the merged build; the other decisions that wait are the shape of the E-TC cold-junction records (M3), a per-bank open detection record (outside M7), and the rank of each open Backlog row. The release tally of `## Milestone` is four rows: three Complete and one In progress. The branch `site` holds the start-value fix since the merge commit c5f4c30 (2026-12-11) and the single-writer change of the thermocouple settings since the merge commit 017ec97 (2026-12-17); 017ec97 was sent to the office EPICS-env session on 2026-12-23 and to the lab EPICS-env and lab tcmd sessions on 2026-12-24, with the M9 plan; on 2026-12-14 the lab EPICS tree holds the directories measComp-8963799 and measComp-f95e8a3, and its link `modules/measComp` points to measComp-c38974e (recheck: `readlink` of that link); the EPICS-env session installs a new commit after its owner authorizes it; the tcmd session would prefer to change its site template copies (`PINI=NO`, and `OpenTCDetect` VAL 1 in place of its init record) when it moves to a measComp that holds these changes; its owner has not ruled.
+Next session entry point: Row M9 is In progress: the owner merged it into `site` as 2a4d74f on 2026-12-26 and issue #19 is closed; next, record the merge and close the row; the 24-hour run of the tcmd session on the merged build follows as a separate observation. Row M10 is In progress: the change is in the working tree of `site`, not committed, and T1 to T5 passed (2026-12-28T02:48Z); next, the review and the commit, then the commit sent to the office EPICS-env session. Row M11 is Not started: the real TC-32 run (G1, T1) showed that the spacing of the writes decides the drop; the captured run (T2) showed that the unit refuses the dropped writes with frame status 3 and that ULDAQ reports no error; next, the uldaq-env session reports the commit and the error code of its carried patch after the owner decides its scope there, then the owner decides what the driver does on a refusal; the other decisions that wait are the shape of the E-TC cold-junction records (M3), a per-bank open detection record (outside M7), and the rank of each open Backlog row. The release tally of `## Milestone` is six M rows and one G row: three Complete, two In progress, one Not started, and G1 Complete. The branch `site` holds the start-value fix since the merge commit c5f4c30 (2026-12-11) and the single-writer change of the thermocouple settings since the merge commit 017ec97 (2026-12-17); 017ec97 was sent to the office EPICS-env session on 2026-12-23 and to the lab EPICS-env and lab tcmd sessions on 2026-12-24, with the M9 plan; on 2026-12-14 the lab EPICS tree holds the directories measComp-8963799 and measComp-f95e8a3, and its link `modules/measComp` points to measComp-c38974e (recheck: `readlink` of that link); the EPICS-env session installs a new commit after its owner authorizes it; the tcmd session would prefer to change its site template copies (`PINI=NO`, and `OpenTCDetect` VAL 1 in place of its init record) when it moves to a measComp that holds these changes; its owner has not ruled.
 
 ## Scope
 
@@ -27,8 +27,11 @@ The common integration environment is Linux with the real measComp driver, EPICS
 | M6 | First value of the thermocouple type and open detection at a start without an autosave file | Carry-forward | Complete | No | | At an IOC start without an autosave file the unit receives the type and open detection the database gives `TCType` and `OpenTCDetect`, with the unit on, and with the unit off when the reconnect records are loaded, and the fix is merged into `site`; the driver holds no default for the two parameters and the template gives type J and detection disabled (commit a4c356b), whose fixture cases pass and fail on the prior driver (T1, T2), merged into `site` as c5f4c30; no real-unit check is required, decided 2026-12-11; a first start on the real TC-32 changed type K to J on 2026-12-07; issue #17, closed; [detail](#m6---first-value-of-the-thermocouple-type-and-open-detection-at-a-start-without-an-autosave-file) |
 | M7 | Repeated writes of the type and open detection at a start and at a recovery | Carry-forward | Complete | No | | With the reconnect records loaded and `PINI=NO`, each connection (a start with the unit on or off, a recovery) sends one type write and one open detection write per record, a put of the held value still reaches the unit, and the fix is merged into `site`; the reconnect records are the single writer, the `PINI` of the four temperature output records is the macro `$(PINI=YES)`, and the driver restore no longer writes the type and open detection, in commit f5a90aa, whose fixture cases pass and fail on the prior driver (T1-T3), merged into `site` as 017ec97 on 2026-12-17; decided with the tcmd and EPICS-env sessions on 2026-12-11; issue #18, closed; [detail](#m7---repeated-writes-of-the-type-and-open-detection-at-a-start-and-at-a-recovery) |
 | M9 | Poll time record valid while the unit is disconnected | Carry-forward | In progress | No | | While the unit is disconnected `PollTimeMS` shows an alarm as the measured value records do, and after the reconnection it shows the new poll duration without an alarm, verified with a fixture case that fails on the driver before the change and on the real TC-32 by the tcmd session, and the fix is merged into `site`; observed on the real TC-32 on 2026-12-24 with 1f3d7ad; issue #19; [detail](#m9---poll-time-record-valid-while-the-unit-is-disconnected) |
+| M10 | Intermittent failures of the E-1608 bounds cases | Carry-forward | In progress | No | | The cases `bounds-e1608-online` and `bounds-e1608-offline` no longer fail at `polling stopped before no-sample check` or at `startup A0 raw 32768 reached device path`, shown by a run count chosen from the failure rate measured before the change, and every other case still passes; reported by the office EPICS-env session on 2026-12-26 (17 failures in 120 runs on 1f3d7ad and 2a4d74f); [detail](#m10---intermittent-failures-of-the-e-1608-bounds-cases) |
+| M11 | Type writes dropped by the TC-32 without an error | Carry-forward | Not started | Yes | G1 | The cause of the dropped thermocouple type writes is known from a real TC-32 run, and the driver either sends the 32 types of a connection so that none is dropped, or the owner records that it need not, verified by reading the types back from the unit; observed by the tcmd session on 2026-12-26 (14 of 32 back-to-back writes of a plain ULDAQ client dropped with no error); [detail](#m11---type-writes-dropped-by-the-tc-32-without-an-error) |
+| G1 | Real TC-32 run of the dropped-write test by the tcmd session | External gate | Complete | No | | The tcmd session reports the result of M11 / T1, run on the lab TC-32 with its owner's consent; requested on 2026-12-26; [detail](#g1---real-tc-32-run-of-the-dropped-write-test-by-the-tcmd-session) |
 
-Current status: three Complete, one In progress.
+Current status: three Complete, two In progress, one Not started; the external gate G1 Complete.
 
 ### Assignment History
 
@@ -349,6 +352,157 @@ Observed State: OPEN
 Observed Labels: bug
 Observed Milestone: none
 Last Compared: 2026-12-24
+
+#### M10 - Intermittent Failures Of The E-1608 Bounds Cases
+
+Origin: 84122eb / M10
+Identity History: none
+GitHub Issue: none
+Status: In progress
+
+##### Summary
+
+The office EPICS-env session reported on 2026-12-26 that `bounds-e1608-online` and `bounds-e1608-offline` of `tests/test_reconnect.pl` sometimes fail at their first attempt, with one of two messages: `polling stopped before no-sample check` or `startup A0 raw 32768 reached device path`. Its control ran both cases 15 times each on each of two machines with the driver of 1f3d7ad and of 2a4d74f in turn: 7 failures in 60 runs on 1f3d7ad and 10 in 60 on 2a4d74f, with the same two messages, so the driver change of row M9 is not the cause. Two causes were read from the test and are shown by T1, T4 and T5. `verify_raw_values()` checks the raw value 32768 first, which is also the default answer of `tests/E1608.pm`, so a sample from a request sent before the check started can satisfy `wait_analog()` while no request after the start exists yet. `exercise_bounds()` records the request count right after `ENABLE 0` and compares it 0.25 s later, while the poll in progress when the port is disabled can still send requests; before the change the default `reconnect` case waited until the count stopped changing before it measured.
+
+##### Scope
+
+Make the two E-1608 bounds cases judge only the behavior they name, without depending on when a poll in progress ends or on the default answer of the fixture. The driver is not changed.
+
+The answer of the test IOC to a port disable changes for every case that disables a port, and the default `reconnect` case loses its wait for a quiet request count; no other check of another case changes.
+
+##### Completion Criteria
+
+- The failure rate of the two cases is measured on the test before the change, and the cause of each failure is shown from its evidence (the times and the order of its requests).
+- After the change, both cases pass N runs each, with N chosen from the measured rate p so that (1 - p)^N is below 0.01.
+- The changed checks still fail on the faults they name: a fixture that ignores the raw value it is given, and a driver that polls with the port disabled.
+- Every case of `tests/test_reconnect.pl` passes.
+- The change is committed on `site`.
+
+##### Dependencies And Decisions
+
+- Decision Date: 2026-12-26. The owner chose to fix the reported failures.
+- Decision Date: 2026-12-26. The owner accepted the test contract: one build of the test IOC of `site` 2a4d74f and one of a driver that polls with the port disabled; 60 baseline runs (30 of each case), one trial being one run of a case, with p the failed runs over 60 and the threshold 0.01; N proposed after the baseline and accepted before the runs of T2; four mutation runs (two mutations, each case once); one run of every case. Reruns allowed: an Incomplete run caused by the environment, once and alone; a mutation run again after a corrected prediction; a run again after the test bytes change. Runs are sequential, one at a time, for the baseline and for T2.
+- Decision Date: 2026-12-26. After the first baseline, whose one failure carried no time of the `ENABLE 0` command, the owner chose to add that time and the requests around it to the evidence of `polling stopped before no-sample check` and to run the baseline again. After the second baseline the owner accepted N = 274 (137 runs of each case) and chose to run T2 interleaved with 274 runs of the test before the change, which keeps the two under the same load and gives the polling failure further chances to show its cause; with the four runs of T4, one run of every case (T3), and one run of the original-behavior control of `tests/README.md` for the offline E-1608 case, whose expected failure moves to the first raw response. The owner also chose to make the change on `site` without a branch, because it changes only test files.
+- Decision Date: 2026-12-27. The interleaved series showed no polling failure, so its cause was still not shown. The owner chose to find it and to remove it at its source instead of waiting for a quiet request count: the test IOC answers a disable after the poll in progress has finished. The owner accepted the contract of that change: three builds (the change, the change without the wait, the change with a driver that polls with the port disabled); a fixture copy that sends each analog input answer 30 ms late without blocking, with the disable command sent 40 ms later than in the shipped test so that it meets a poll in progress, 10 runs with the wait and 10 without, alternating, stopped after four runs when the wait side shows no request between the command and its answer; three runs of the driver mutation (both bounds cases and the default case) and two of the fixture mutation; T2 again with N = 274; one run of every case.
+- Decision Date: 2026-12-27. The original-behavior control of the offline E-1608 case, run once on the changed test with the template copy that uses `asynInt32Average`, reached the first raw response and failed at `startup raw 0 A0 conversion coefficients` (slope 1), while `startup A0 raw 0 engineering value` passed because the value at count 0 equals the offset; the owner chose to make the sentence of `tests/README.md` name that assertion.
+- Decision Date: 2026-12-27. The owner did not accept the cause of the polling failure as an inference and asked for numerical evidence; the owner accepted the shift series (T5: 11 steps of 40 runs) and, on its result, accepted the cause: the disable command meets a poll in progress.
+
+##### Implementation Plan
+
+Plan Status: accepted
+Plan Acceptance: 2026-12-26; accepted by the owner with the test contract above
+Implementation Authorization: 2026-12-26; the owner authorized items 1 to 3 on a branch, and on the same day on `site` with the commit after T2 to T4 pass
+Superseded Plan Artifacts: none
+
+1. Measure the failure rate on the test of `site` 2a4d74f and show the cause of each failure from its evidence (T1).
+2. In `tests/test_reconnect.pl`, start `verify_raw_values()` with a raw value other than the default answer of the fixture, or require a request sent after the start; in `tests/reconnect_ioc.cpp`, answer a port disable only after a read through the driver interface, which waits for the driver mutex that the poller holds for a whole poll, and remove the wait for a quiet request count from the default case, which the answer makes unnecessary; describe the change in `tests/README.md`. On `site`, committed after T2 to T4 pass.
+3. Propose N to the owner, run T2, the two mutations (T4) and T3; run the shift series (T5); the change is committed on `site` after the review.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Run `bounds-e1608-online` and `bounds-e1608-offline` repeatedly on the test before the change and count the failures of each message. | Common integration environment with the E-1608 fixture | A failure rate for each message, with the run count, recorded before the change. |
+| T2 | Integration | Run both cases on the change the number of times chosen from T1. | Common integration environment with the E-1608 fixture | No failure. |
+| T3 | Regression | Run every case of `tests/test_reconnect.pl` on the change. | Common integration environment with the TC32, E-1608 and E-TC fixtures | Every case passes. |
+| T4 | Control | Run each case once on the change with a fixture that answers its default raw value whatever it is given, and once with a driver that polls with the port disabled (`ignore-enable` of `tests/README.md`), which also runs the default case; run `bounds-e1608-online` 10 times with and 10 times without the wait of the test IOC, with a late fixture answer and a later disable command that meets a poll in progress. | Common integration environment with the E-1608 fixture | The first stops at the deadline of `wait_analog()` for the raw value 0, before any check of that value; the second fails at `polling stopped before no-sample check` and, in the default case, at `disabled port stops polling`; without the wait every run fails at `polling stopped before no-sample check`, and with it every run passes with a request between the command and its answer. |
+| T5 | Integration | On the test IOC without the wait and the final test script, send the disable command 0 to 50 ms later in steps of 5 ms, 40 runs of `bounds-e1608-online` at each step, the steps in order within each round, with no fixture delay; predict the failure rate of each step beforehand from the retained command times, and classify every run from the times of its evidence. | Common integration environment with the E-1608 fixture | Failures only where the command is sent during a poll; no poll starts after a command. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | 2026-12-26T18:14Z-18:23Z, 18:31Z-18:40Z and 18:46Z-20:08Z | Test IOC and test files of `site` 2a4d74f, the second and third series with the times of the disable command added to the evidence; EPICS Base 7.0.10, asyn 4.46.0, ULDAQ of the lab tree, one run at a time | Rate: 1 failure in 60 runs in each of the first two series (p = 1/60, one trial being one run of a case): `polling stopped before no-sample check` once in `bounds-e1608-online`, `startup A0 raw 32768 reached device path` once in `bounds-e1608-offline`. In the third series, 274 runs interleaved with T2 of the first remedy, 6 failures, all the raw 32768 message in the offline case. Cause of the raw 32768 failures, the same in all 7: no analog input request of channel 0 was answered after the check began, the five requests of the run all answered 32768, and the record held a sample newer than the start, so an answer sent before the check satisfied it. Cause of the polling failure: not shown by the one failed run, which carries no command time; in 327 retained runs the disable command was sent 20 to 32 ms after the last request of a poll of 53 ms period and answered about 21 ms later, so it is processed while the poller sleeps with about 10 ms to spare, and a later command meets the next poll; T4 reproduces that state and T5 shows it for 46 failures | Runner output and evidence file of each run |
+| T2 | 2026-12-28T00:40Z-01:21Z | Test files and test IOC of the change (raw order 0, 65535, 32768; disable answered after the poll in progress); EPICS Base 7.0.10, asyn 4.46.0, ULDAQ of the lab tree, one run at a time | Pass: 274 runs, 137 of each case, no failure; (1 - 1/60)^274 is below 0.01. An earlier form of the change, with a wait for a quiet request count in the test script, also passed 274 runs (2026-12-26T18:46Z-20:08Z) and was replaced | Runner output of each run |
+| T3 | 2026-12-28T01:21Z-01:34Z | Same build and files as T2 | Pass: 50 cases, 1239 checks, 0 failed | Runner output of each case |
+| T4 | 2026-12-28T00:34Z-00:40Z | Builds of the change, of the change without the wait in the test IOC, and of the change with the driver mutation `ignore-enable`, each built source matching its mutated file; for the first two a fixture copy that answers command 0x10 30 ms late and a test copy that sends the disable 40 ms later | Pass. Without the wait: 10 of 10 runs of `bounds-e1608-online` fail at `polling stopped before no-sample check`, the answer 20 ms after the command and two 0x10 requests after it. With the wait: 10 of 10 pass, two requests processed between the command and its answer, none after, the answer 101 to 104 ms after the command. `ignore-enable`: both bounds cases fail at `polling stopped before no-sample check` and the default case at `disabled port stops polling`. Fixture that always answers 32768: both bounds cases stop at the deadline of `wait_analog()` for raw 0. The one polling failure of T1 carries no command time; T5 gives the cause for the check | Runner output and evidence file of each run |
+| T5 | 2026-12-28T02:00Z-02:48Z | Test IOC of the change without the wait, the final test script with the shift read from the environment, no fixture delay; EPICS Base 7.0.10, asyn 4.46.0, ULDAQ of the lab tree, one run at a time | Pass: 440 runs. Failures: 6 of 40 at 0 ms, 40 of 40 at 30 ms, none at 5 to 25 and 35 to 50 ms, all at `polling stopped before no-sample check`. In all 46 failures the command was sent 0.0 to 0.4 ms after the first request of a poll, and the 2 to 4 requests that followed it were the rest of that poll; in all 394 passes it was sent at least 4.9 ms after the first request of a poll that lasts 2.1 ms, and no request followed it. No run shows a poll that starts after the command (0 of 440). The prediction made before the series was 0 at every step but 30 ms and about 54 percent there (90 of 167 retained runs): the 6 failures at 0 ms, in which the command left one poll period later than usual, and the 100 percent at 30 ms were not predicted. The final test script without the wait fails 6 of 40 at 0 ms, and with the wait the same case passed 137 of 137 in T2 | Runner output and evidence file of each run |
+
+##### Closure Evidence
+
+- none yet
+
+#### M11 - Type Writes Dropped By The TC-32 Without An Error
+
+Origin: 84122eb / M11
+Identity History: none
+GitHub Issue: none
+Status: Not started
+
+##### Summary
+
+The tcmd session wrote thermocouple type J to the 32 channels of the real TC-32 on 2026-12-26 with a plain ULDAQ client, one `ulAISetConfig()` per channel sent back-to-back, and no call returned an error; a read-back with `ulAIGetConfig(AI_CFG_CHAN_TC_TYPE)` 2 s and 27 s later found 18 channels at J and 14 still at K (channels 4, 5, 7, 8, 11, 12, 14, 15, 19, 20, 24, 25, 27 and 28). A second write on a new connection with 0.2 s between channels set all 32; that write differed in both spacing and pass. T1 separated the two: the spacing decides. The driver path spaces its type writes by about 21 ms: in a packet capture of the tcmd session of 2026-12-25 (measComp 2a21850, three connections) the 32 requests of command 0x15 of a connection span 0.66 to 0.69 s, with gaps of 20.3 to 25.5 ms, each answered in 5.3 to 6.1 ms and each preceded by a read of the whole type table (command 0x14); every 0x15 carries the whole table. `AiETc32::setCfg_ChanTcType()` of ULDAQ reads the table, changes one channel and writes the table back, so a read that returns the table before the unit has applied the previous write would put the old type back. T2 showed that this reading is wrong: no read was stale, and the unit refused the dropped writes, answering `CMD_TIN_CONFIG_W` with frame status 3 in about 1 ms. ULDAQ returned no error because that write passes no status pointer, and `NetDaqDevice::receiveFrame()` copies the frame status only through such a pointer and otherwise only logs it. The uldaq-env session confirmed this in the source on 2026-12-27, for the pinned ULDAQ 1.2.2 with and without the carried patch, and found that no caller of the plain `queryCmd()` of the network devices passes a status pointer, so the frame status of every command of the TC-32, E-TC, E-1608 and E-DIO24 is ignored, and that the same type write is also sent by `setCfg_ChanType()` and by `enableAllChannels()`, which runs at a connection. ULDAQ does not define status 3; a third-party driver (wjasper/Linux_Drivers, `Ethernet/c/mccEthernet.h`) names it busy, and its TC-32 source says the unit stores the type table in EEPROM. In the same session two IOC runs with measComp 2a21850, a start with the unit off and a sensor write, left K on all 32 channels. The records of `measCompTemperatureInReconnect.template` send the 32 types at every connection, one write per record, and a dropped write would leave the unit at a type other than the record with no alarm.
+
+##### Scope
+
+Find whether the drop depends on the spacing of the writes, on the pass of a connection, or on both, and whether the driver path at a connection is exposed; then decide the remedy.
+
+Out of scope: the open detection, which is one setting per bank and whose per-channel item cannot be read on the real TC-32; the E-TC.
+
+##### Completion Criteria
+
+- The cause is known from the real TC-32 runs of T1 and T2.
+- The owner decides the remedy, or records that none is needed, with a dated decision; a driver remedy is verified by reading the 32 types back from the unit after a connection.
+
+##### Dependencies And Decisions
+
+- Decision Date: 2026-12-26. The owner chose to investigate the observation and asked the tcmd session to run T1 at once. The row waits for the real-unit run (G1); resume as Not started.
+- Decision Date: 2026-12-26. After the result of T1 and the spacing read from the capture, the owner chose to confirm the read-modify-write reading by one captured run (T2) before the remedy is decided, and noted that a remedy in ULDAQ, carried as a patch of the uldaq-env repository, would cover every client of the library and not only the driver. G1 is complete with the report of T1, and the row is Not started again.
+- Decision Date: 2026-12-27. After T2 the owner started the uldaq-env session, and this session asked it for a carried patch that reports a refused configuration write as an error. That session agreed with the finding; the scope of the patch and the error code a caller will see wait for the owner's decision there, and this session builds nothing on the patch before its commit is reported. What the driver does on a refusal (a retry, an alarm) is not decided.
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none
+Implementation Authorization: none
+Superseded Plan Artifacts: none
+
+1. The tcmd session runs T1 on the real TC-32.
+2. The tcmd session runs T2, requested on 2026-12-26.
+3. The uldaq-env session lands the carried patch and reports its commit and the error code; the lab EPICS-env session then installs the library in the lab tree.
+4. The owner decides what the driver does on a refusal, and this plan is completed with that change and its verification on the real TC-32.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Real unit | With a plain ULDAQ client and no IOC, write the type of the 32 channels, each write changing the value the channel holds, three trials each: back-to-back and with 0.2 s between channels on a new connection, and three back-to-back passes on one connection; then three starts of the site IOC with the unit at J and the records at K. Read the 32 types back from the unit after each pass. | Real TC-32 with the tcmd session, measComp 2a4d74f for the IOC starts | The channels that keep the old type in each condition, with the return code of each write and the time of each pass. |
+| T2 | Real unit | With a plain ULDAQ client, no IOC and a packet capture: set the 32 channels to K with 0.2 s between channels, write J to channels 0 to 31 back-to-back and read back; set K again, write J with 0.2 s between channels and read back. For each channel compare the byte of the previous channel in the answer to the 0x14 read with the byte written by the 0x15 that follows. | Real TC-32 with the tcmd session | Back-to-back: every channel left at K has a later 0x14 answer that still shows K for it and a 0x15 that writes K back; spaced: none. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | 2026-12-26T18:11Z-18:14Z | Real TC-32 with the tcmd session (tcmd 3b97555); a plain ULDAQ client of the lab tree for the writes, measComp 2a4d74f installed in the lab tree for the IOC starts | Every write returned no error. Back-to-back on a new connection (32 writes in 0.14 to 0.19 s): 16, 10 and 14 channels kept the old type. With 0.2 s between channels (6.4 s): none, three times. Three back-to-back passes on one connection, three trials: 13, 5, 7; 12, 9, 9; 8, 7, 7 channels not taken, a lower bound for the second and third pass, because a channel whose earlier write was dropped already held the target. The channels not taken come mostly in adjacent pairs and change from pass to pass. Driver path, three starts of the site IOC with the unit at J and the records at K: 32 channels at K each time | Results reported by the tcmd session on 2026-12-26, written here |
+| T2 | 2026-12-28T05:09Z-05:10Z | Real TC-32 with the tcmd session (tcmd 3b97555), a plain ULDAQ client of the lab tree, no IOC, a packet capture of the connection | The expected observation occurred, but it does not show a stale read: a read answers K both after a refused write and after a stale read would, and the frame status of the write answers tells the two apart. Back-to-back: 12 of 32 channels kept K (3, 4, 7, 8, 10, 11, 14, 15, 19, 20, 25, 26), and exactly those 12 writes were answered with frame status 3 in about 1.0 ms; the other 20 had status 0 in 3.5 to 9.6 ms. For every channel the byte of the previous channel in the answer to the `CMD_TIN_CONFIG_R` read equals the byte of the following write: J after an accepted write, K after a refused one, so no read was stale and the later write of K changed nothing. A refused write came 5 to 8 ms after the last accepted one and an accepted one 4 to 11 ms after it, with packet times to 1 ms, so the run gives no threshold. With 0.2 s between channels all 32 writes had status 0 in 5.6 to 6.3 ms and all 32 channels read J. In two earlier captures of the driver path (2026-12-24 and 2026-12-25) all 484 write answers and all 660 read answers had status 0 | Results reported by the tcmd session on 2026-12-27, written here |
+
+##### Closure Evidence
+
+- none yet
+
+#### G1 - Real TC-32 Run Of The Dropped-Write Test By The tcmd Session
+
+Origin: 84122eb / G1
+GitHub Issue: none
+Status: Complete
+
+##### Summary
+
+The tcmd session holds the lab TC-32 and runs M11 / T1 on it; M11 waits for that result. Requested on 2026-12-26.
+
+##### Completion Criteria
+
+- The tcmd session reports the read-back of every pass of M11 / T1.
+
+##### Verification Results
+
+| Observed At | Result | Evidence |
+| --- | --- | --- |
+| 2026-12-26T18:11Z-18:14Z | Complete | The tcmd session reported the read-back of every pass of M11 / T1 on 2026-12-26; the result is in the Verification Results of M11 |
+
+##### Closure Evidence
+
+- Complete on 2026-12-26 with the report of the tcmd session.
 
 ## Backlog
 
