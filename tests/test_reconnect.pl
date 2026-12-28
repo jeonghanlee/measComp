@@ -47,10 +47,15 @@ my %CASES = map { $_ => 1 } qw(reconnect digital-word digital-control digital-po
     temperature-first-start-on temperature-first-start-on-reapply temperature-first-start-off-reapply
     temperature-first-start-default
     temperature-calibration-reported etc-calibration-reported etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle
-    poll-time-status);
+    poll-time-status temperature-type-refused);
 my $SENSOR_DISABLED = 1073741824;
 my $SENSOR_THERMOCOUPLE = 2;
 my $TC_TYPE_K = 2;
+my $TC_TYPE_REFUSED = 4;
+my $TYPE_WRITE_COMMAND = 0x15;
+my $FRAME_STATUS_PARAMETER = 2;
+my $FRAME_STATUS_BUSY = 3;
+my $TYPE_REFUSED_SETTLE = 0.5;
 my $ALT_DISCOVERY_PORT = 54221;
 my $UNUSED_DISCOVERY_PORT = 54231;
 my $SILENT_ADDRESS = '192.0.2.3';
@@ -1469,6 +1474,45 @@ sub exercise_sensor {
     return;
 }
 
+# The type-refused case makes the fixture refuse the type write of channel 0 as a real TC32 does: a
+# complete reply with a non-zero frame status and no payload. It checks the reply bytes, that the unit keeps
+# its type, that the port stays connected with valid temperatures, and that the next type write is applied.
+# The status the IOC returns for the refused write is recorded as evidence and not judged.
+sub exercise_type_refused {
+    my ($run) = @_;
+    my $device = $run->{device};
+    read_prefix($run, 'READY');
+    healthy($run, $device->{temperature});
+    check($run, 'type refused starts from an accepted type K', command($run, "TC $TC_TYPE_K") eq 'RESULT 0'
+        && device_type($device, 0) == $TC_TYPE_K, unpack('H*', substr($device->{types}, 0, 4)));
+    for my $status ($FRAME_STATUS_BUSY, $FRAME_STATUS_PARAMETER) {
+        my $faults = @{$device->{faults}};
+        my $mark = scalar @{$device->{traffic}};
+        my $connections = $device->{connections};
+        $device->{fault} = [$TYPE_WRITE_COMMAND, 'status', 0, $status];
+        my $result = command($run, "TC $TC_TYPE_REFUSED");
+        my ($request) = grep { $_->{command} == $TYPE_WRITE_COMMAND }
+            @{$device->{traffic}}[$mark .. $#{$device->{traffic}}];
+        my $expected = defined $request
+            ? pack('CCCCv', 0xdb, $TYPE_WRITE_COMMAND | 0x80, $request->{frame}, $status, 0) : '';
+        $expected .= chr((255 - unpack('%32C*', $expected)) & 255) if length $expected;
+        check($run, "type write is refused with frame status $status", !defined($device->{fault})
+            && @{$device->{faults}} == $faults + 1 && $device->{faults}[-1][1] eq 'status'
+            && defined $request && ($request->{reply} // '') eq unpack('H*', $expected),
+            {ioc_result => $result, request => $request, expected_reply => unpack('H*', $expected)});
+        check($run, "refused type write with status $status leaves the unit type",
+            device_type($device, 0) == $TC_TYPE_K, unpack('H*', substr($device->{types}, 0, 4)));
+        pause($run, $TYPE_REFUSED_SETTLE);
+        my $state = state($run);
+        check($run, "refused type write with status $status keeps the connection and valid temperatures",
+            $state->{connected} == 1 && $state->{severity} == 0 && $device->{connections} == $connections,
+            {state => $state, connections => $device->{connections}, before => $connections});
+    }
+    check($run, 'type write is applied after the refusals', command($run, "TC $TC_TYPE_REFUSED") eq 'RESULT 0'
+        && device_type($device, 0) == $TC_TYPE_REFUSED, unpack('H*', substr($device->{types}, 0, 4)));
+    return;
+}
+
 # The temperature-reapply cases check the thermocouple types and the open detection that a network TC32 holds
 # when the type and open detection records of the 32 channels are processed again at a connection by
 # measCompTemperatureInReconnect.template. Channel N holds the type of the record state N % 8.
@@ -2458,7 +2502,7 @@ sub main {
         elsif ($case =~ /\Aendpoint-/) { setup_endpoint($run); }
         elsif ($case eq 'silent-device') { setup_silent($run); }
         elsif ($case eq 'read-error' || $case eq 'temperature-array' || $case eq 'temperature-diagnostics'
-            || $case eq 'temperature-sensor') {
+            || $case eq 'temperature-sensor' || $case eq 'temperature-type-refused') {
             $run->{device} = TC32->new();
             $run->{device}{online} = 1;
         }
@@ -2516,6 +2560,7 @@ sub main {
         elsif ($case eq 'temperature-array') { exercise_array($run); }
         elsif ($case eq 'temperature-diagnostics') { exercise_diagnostics($run); }
         elsif ($case eq 'temperature-sensor') { exercise_sensor($run); }
+        elsif ($case eq 'temperature-type-refused') { exercise_type_refused($run); }
         elsif ($case eq 'temperature-reapply-offline') { exercise_reapply_offline($run); }
         elsif ($case eq 'temperature-reapply-cycle') { exercise_reapply_cycle($run); }
         elsif ($case =~ /\Atemperature-write-count-/) { exercise_write_count($run); }
@@ -2577,7 +2622,7 @@ Print usage and exit successfully.
 
 =item --case NAME
 
-Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, temperature-cold-start-reapply, temperature-cold-start-online, temperature-cold-start-values, temperature-write-count-on, temperature-write-count-off, temperature-first-start-on, temperature-first-start-on-reapply, temperature-first-start-off-reapply, temperature-first-start-default, temperature-calibration-reported, etc-calibration-reported, etc-connect, etc-sensor, etc-reapply-offline, etc-calibration, etc-calibration-cycle or poll-time-status. Each invocation creates a fresh IOC and its external fixtures.
+Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, temperature-cold-start-reapply, temperature-cold-start-online, temperature-cold-start-values, temperature-write-count-on, temperature-write-count-off, temperature-first-start-on, temperature-first-start-on-reapply, temperature-first-start-off-reapply, temperature-first-start-default, temperature-calibration-reported, etc-calibration-reported, etc-connect, etc-sensor, etc-reapply-offline, etc-calibration, etc-calibration-cycle, poll-time-status or temperature-type-refused. Each invocation creates a fresh IOC and its external fixtures.
 
 Enum cases compare all record enum states with public driver reads and model-specific expected values, write every supported selection through the record, and check RVAL, SDEF, asynchronous completion, alarm severity and public driver readback. They repeat two transport failures and reconnects. The init case holds the real IOC after record initialization, enables device responses, proves connection while interruptAccept is zero, and resumes IOC initialization.
 
@@ -2602,6 +2647,8 @@ The temperature-reapply-offline case starts the IOC with a network TC32 off, set
 The etc-connect, etc-sensor and etc-reapply-offline cases run the same IOC against the ETC fixture, an E-TC with 8 thermocouple channels. The test IOC loads the temperature records of the 8 channels when RECONNECT_ETC is set in its environment, which the test script does for these cases. etc-connect starts with the unit off, switches it on, and requires the 8 temperature records to show the fixture value with severity 0, one temperature request that covers all 8 channels, an open channel that reads -9999 and stays valid beside a disabled channel that reads -11111 with the other channels unchanged, and no unsupported fixture command. etc-sensor does for channel 0 of the E-TC what temperature-sensor does for a TC32 and requires the other 7 channels to keep type J. etc-reapply-offline does for the 8 channels what temperature-reapply-offline does for 32: it loads measCompTemperatureInReconnect.template and requires the types and the open detection of the unit at the first connection. The test IOC also loads measCompTemperatureCalibration.template with the record name Unit for the E-TC cases. etc-calibration reads the calibration table and both dates at the first connection, writes the Field state through the record beside a disabled open detection and requires the calibration bit to be set with the open detection bit unchanged, then writes the Factory state and requires the result that the ULDAQ source gives (the calibration bit stays set and the open detection bit is cleared), which fails once ULDAQ is corrected. etc-calibration-cycle starts with the unit off, writes the Field state, lets the unit lose its configuration and change both dates in a reconnection, and requires the table to be written back and the dates to be read again.
 
 The poll-time-status case loads measCompDevice.template through RECONNECT_DEVICE and reads TEST:PollTimeMS of a network TC32. It requires the record to be valid with a value while the unit is connected, INVALID while the unit is disconnected after an EOF, valid with a time stamp later than the moment the unit returns, and valid while a digital input read fails with the bad-size fault kept armed and the port stays connected. The disconnection and the read error are confirmed from the temperature and digital input records before the poll time record is judged.
+
+The temperature-type-refused case arms the status fault of the fixture on the type write of a network TC32 (command 0x15), with frame status 3 and then 2, and writes a type to channel 0. It requires the reply to be the complete frame a refusing unit sends (the status, no payload), the unit to keep its type, the port to stay connected with valid temperatures and no new connection, and the next type write to be applied. The status the IOC returns for the refused write is kept in the evidence and not judged.
 
 =back
 

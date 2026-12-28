@@ -692,6 +692,14 @@ The case `poll-time-status` sets `RECONNECT_DEVICE`, so the test IOC loads `meas
 timeout 120s perl "$RUNNER" --case poll-time-status "$IOC" "$DBD" "$TEMPLATE" "$BUILD/poll-time-status.log"
 ```
 
+## Refused type write
+
+The case `temperature-type-refused` uses the `status` fault of `TC32.pm`, armed as `[$command, 'status', $keep, $value]`: the fixture answers the next request of that command with a complete checksummed reply that carries the frame status `$value` and no payload, does not apply the request, stays online and keeps the connection open. Armed without a non-zero `$value`, the fault is recorded as a fixture error. A real TC-32 answered a type write that followed another too closely in this way, with status 3 (`db 95 <frame> 03 00 00 <checksum>`). The case writes type K to channel 0, arms the fault on the type write (command 0x15) with status 3 and then 2, writes another type, and requires the reply bytes of a refusal, the unit still at type K, the port connected with valid temperatures and no new connection, and the next type write applied. ULDAQ 1.2.2 does not report the frame status of this write, so the status the IOC returns for the refused write is kept in the evidence and not judged. Run it in the namespace shell of the cases above with the same `TEMPLATE`, `IOC`, `DBD` and `RUNNER`:
+
+```bash
+timeout 120s perl "$RUNNER" --case temperature-type-refused "$IOC" "$DBD" "$TEMPLATE" "$BUILD/type-refused.log"
+```
+
 ## Negative controls
 
 Apply each change separately to a scratch copy of the named source, rebuild
