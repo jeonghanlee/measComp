@@ -4,8 +4,9 @@
 # The setting has no PINI, so an IOC start does not write it to the device. The driver restores the
 # last value written after a reconnect and publishes the value the device reports after each
 # connection; the record shows an alarm until a connection has published it.
-# Writing the Factory state through ULDAQ 1.2.2 also clears the open detection bit of the measurement
-# byte instead of the calibration bit, so the table stays at Field and open detection is switched on.
+# Writing the Factory state needs a ULDAQ library built from uldaq-env commit df3beb4 or later. An earlier
+# library clears the open detection bit of the measurement byte instead of the calibration bit, so the
+# table stays at Field and open detection is switched on.
 record(mbbo,"$(P)$(R)CalTable")
 {
     field(DTYP, "asynInt32")

@@ -343,11 +343,12 @@ factory table until it has asked the unit. A write of the
 asyn parameter `REJECT_FREQUENCY` to an E-TC, which has no record for it, is
 refused with the message "The rejection frequency needs a network TC32".
 
-The factory branch of `AiETc::setCfg_CalTableType` in ULDAQ 1.2.2 clears the
-open detection bit of the measurement byte instead of the calibration bit, so
-writing the Factory state to an E-TC leaves the field table selected and
-enables the open detection. The test `etc-calibration` records that result; use
-the Field state only until ULDAQ is corrected.
+The Factory state needs a ULDAQ library built from `uldaq-env` commit df3beb4
+or later. The factory branch of `AiETc::setCfg_CalTableType` in ULDAQ 1.2.2
+clears the open detection bit of the measurement byte instead of the
+calibration bit, so with an earlier library a write of the Factory state leaves
+the field table selected and enables the open detection, although the record
+shows Factory; use the Field state only if the unit can stay on that table.
 
 ## E-TC cold-junction temperatures
 
@@ -394,6 +395,8 @@ From `uldaq-env` commit d359f98 the patch also makes `ulAISetConfig()` return
 `ERR_DEV_NOT_READY` when a TC-32 refuses a channel type write; with an earlier
 library such a refusal returns no error, the driver does not send the write again,
 and the cases `temperature-type-refused` and `temperature-type-retry` of `tests/` fail.
+From commit df3beb4 it also corrects the factory calibration table write of an E-TC, described
+under E-TC calibration table and dates; with an earlier library the case `etc-calibration` fails.
 
 Follow the `uldaq-env` source initialization and platform configuration
 instructions. Its configuration targets apply the required patch; its build and
