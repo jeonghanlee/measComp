@@ -53,7 +53,10 @@ readback keep the previous type, and the port stays connected. The writes of the
 channel type (`TEMPERATURE_SENSOR` and the analog input type) are sent again in the same way;
 when such a write is still refused the record goes to alarm and the port stays connected, but
 its readback already holds the written value, because only the thermocouple type, the
-rejection frequency and the calibration table keep their previous readback on a failed write. TC32
+rejection frequency and the calibration table keep their previous readback on a failed write. The
+driver keeps the process-wide vendor lock while it waits, so a write refused at every attempt
+holds the poll of this port and the vendor calls of every other port of the IOC for about
+0.2 s, and such writes in a row add up; `PollTimeMS` shows the longer poll. TC32
 open detection is stored per 32-channel bank, so the last write to any channel in
 a bank determines that bank's value. When a channel is set back to a thermocouple
 input, the driver sends the last type written to it with success again, because
