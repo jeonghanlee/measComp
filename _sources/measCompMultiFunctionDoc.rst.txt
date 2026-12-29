@@ -562,6 +562,9 @@ The uniqueID is a string that identifies the device to be controlled.
   or the IP address (e.g. "10.54.160.63", or the IP DNS name (e.g. "gse-e1601-1").
   The MAC address, IP address or IP name can be used for devices on the local subnet,
   while the IP address or IP name must be used for devices on other subnets.
+  A device selected by its MAC address does not have to be powered when the IOC starts:
+  the driver keeps retrying and connects when the device appears on the local subnet
+  (see docs/reconnection.md, section "MAC device rediscovery").
 
 The measComp module comes with example iocBoot/ directories that contain
 example startup scripts and example substitutions files for each supported model.
@@ -623,7 +626,8 @@ This database is loaded once for each module.
     - ai
     - asynFloat64
     - POLL_TIME_MS
-    - The actual time for the last poll cycle in ms.
+    - The actual time for the last poll cycle in ms. INVALID while the device is disconnected; a read error
+      that does not disconnect the device does not change its alarm.
   * - $(P)PollSleepMS
     - ao
     - asynFloat64
@@ -809,7 +813,14 @@ This database is loaded once for each temperature input channel.
     - asynFloat64
     - TEMPERATURE_IN_VALUE
     - Temperature input value. This field should be periodically scanned, since it is
-      not currently polled in the driver, so I/O Intr scanning cannot be used.
+      not currently polled in the driver, so I/O Intr scanning cannot be used. The default
+      template reads it with DTYP asynFloat64Average, so the value is the mean of the values
+      that the driver published since the record was last processed. When the open detection
+      or the scale of the channel changes, one published value can therefore mix readings of
+      the old and the new state and still be valid. A record with DTYP asynFloat64 reads the
+      latest value instead of the mean; the site database sets that DTYP together with
+      MDEL -1 and showed no mixed value at these changes. The shipped template fixes DTYP to
+      asynFloat64Average and does not set MDEL, so use a modified copy of the template for it.
   * - $(P)$(R)Scale
     - mbbo
     - asynInt32
@@ -821,12 +832,21 @@ This database is loaded once for each temperature input channel.
     - asynInt32
     - THERMOCOUPLE_TYPE
     - Thermocouple type. Choices are "Type J" (1), "Type K" (2), "Type T" (3), "Type 4"
-      (4), "Type R" (5), "Type S" (6), "Type B" (7), "Type N" (8)
+      (4), "Type R" (5), "Type S" (6), "Type B" (7), "Type N" (8). A network TC-32 can refuse
+      a type write that follows another one too closely; the driver sends it again up to four
+      times, 50 ms apart, and the record goes to alarm when the write is still refused.
   * - $(P)$(R)Filter
     - mbbo
     - asynInt32
     - TEMPERATURE_FILTER
-    - Temperature filter. Choices are "Filter" (0) and "No filter" (0x400)
+    - Temperature filter. Choices are "Filter" (0) and "No filter" (0x400). The value is passed
+      to the Universal Library on Windows. It has no effect on Linux, because ULDAQ has no such
+      option for temperature inputs. The only filter of the TC-32 is the 50 Hz or 60 Hz noise
+      filter of its A/D converter. For a network TC-32 on Linux it is selected by the
+      $(P)Bank0RejectFreq record of TC32Network.substitutions, not by this record. That file is
+      loaded by the commented line of iocBoot/iocTC32/st.cmd, and its records need ULDAQ; the
+      driver does not expose the setting for the USB TC-32, and on Windows the setting is made
+      with InstaCal. The meaning of the option for other boards is not documented here.
 
 The following is the main medm screen for configuring the
 analog/temperature inputs on the USB-2408-2AO.
@@ -835,6 +855,80 @@ analog/temperature inputs on the USB-2408-2AO.
     :align: center
 
     **measCompTemperatureSetup.adl**
+
+**Network TC-32 diagnostics:** These are the records defined in measCompTemperatureCJC.template
+and measCompTemperatureBank.template. They exist only for a network TC-32 (board type ETH_TC32)
+on Linux and need ULDAQ. They are loaded from TC32Network.substitutions, which
+iocBoot/iocTC32/st.cmd loads from a commented line after TC32.substitutions; do not load it for a
+USB TC-32, whose driver rejects these settings. measCompTemperatureCJC.template is loaded once for
+each of the 32 thermocouple channels (R is Ti0 to Ti31), and measCompTemperatureBank.template is
+loaded once for the base bank (R is Bank0, address 0).
+
+**Thermocouple settings at a connection:** measCompTemperatureInReconnect.template processes the
+records TCType and OpenTCDetect of one channel again each time the port connects, so that the values of
+those records reach a TC-32 that was off when the IOC started or that lost its configuration. Load
+it once for each channel after measCompTemperatureIn.template, with the same P and R and with ASYNREC,
+the name of the asyn record of the port, which must be loaded before it from $(ASYN)/db/asynRecord.db
+with the same PORT. The records write the value they hold and do not read the driver. They also run
+once at the IOC start when the port is connected, so they are the only writer of TCType, OpenTCDetect,
+Scale and Filter: load measCompTemperatureIn.template with PINI=NO for every channel that loads this
+template; the default PINI=YES writes each of the four records a second time at a start with the device
+on. The driver itself does not write the type or the open detection at a connection. The open
+detection belongs to a bank of channels, so the channels of a bank must hold the same value. At the
+IOC start TCType and OpenTCDetect keep the value of their VAL field, Type J and detection disabled in
+the shipped template, whether or not the device is connected, because the driver holds no value for
+them before the first write; the PINI write, or measCompTemperatureInReconnect.template, sends that
+value to a connected device, and measCompTemperatureInReconnect.template sends it to a device that
+connects later. Set the values of a
+site in its database. An autosave restore replaces that value with the last value written while the IOC
+ran.
+
+.. cssclass:: table-bordered table-striped table-hover
+.. list-table::
+  :header-rows: 1
+  :widths: 10 10 10 10 60
+
+  * - EPICS record name
+    - EPICS record type
+    - asyn interface
+    - drvInfo string
+    - Description
+  * - $(P)$(R)ColdJunction
+    - ai
+    - asynFloat64
+    - COLD_JUNCTION_VALUE
+    - Cold-junction temperature of the channel in Celsius. The driver reads the 32 values of the
+      device with one request on every poll. The record is scanned I/O Intr. When the request
+      fails the record goes INVALID and the temperature records are not affected.
+  * - $(P)$(R)RejectFreq
+    - mbbo
+    - asynInt32
+    - REJECT_FREQUENCY
+    - Mains rejection frequency of the filter of the A/D converters of the base bank. Choices are
+      "60 Hz" (1) and "50 Hz" (2); any other value is rejected before the device is touched. The
+      record has no PINI, so an IOC start does not write it to the device. The driver restores the
+      last value written after a reconnect and publishes the value that the device reports after
+      each connection.
+  * - $(P)$(R)CalTable
+    - mbbo
+    - asynInt32
+    - CAL_TABLE_TYPE
+    - Calibration table in use for the base bank. Choices are "Factory" (1) and "Field" (2). It is
+      written, restored and published like the rejection frequency.
+  * - $(P)$(R)CalDateFactory
+    - stringin
+    - asynOctetRead
+    - CAL_DATE_FACTORY
+    - Factory calibration date of the base bank as local time text, read after each connection.
+      The record is scanned I/O Intr.
+  * - $(P)$(R)CalDateField
+    - stringin
+    - asynOctetRead
+    - CAL_DATE_FIELD
+    - Field calibration date of the base bank as local time text, read after each connection.
+      ULDAQ picks it at the connection from the rejection frequency that the device reports then,
+      so it can lag a setting made afterwards until the next connection. The record is scanned
+      I/O Intr.
 
 Digital I/O Functions
 ~~~~~~~~~~~~~~~~~~~~~
