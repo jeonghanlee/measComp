@@ -858,11 +858,14 @@ analog/temperature inputs on the USB-2408-2AO.
 
 **Network TC-32 diagnostics:** These are the records defined in measCompTemperatureCJC.template
 and measCompTemperatureBank.template. They exist only for a network TC-32 (board type ETH_TC32)
-on Linux and need ULDAQ. They are loaded from TC32Network.substitutions, which
-iocBoot/iocTC32/st.cmd loads from a commented line after TC32.substitutions; do not load it for a
-USB TC-32, whose driver rejects these settings. measCompTemperatureCJC.template is loaded once for
+and, for the cold-junction record, an E-TC, on Linux and need ULDAQ. For a TC-32 they are loaded
+from TC32Network.substitutions, which iocBoot/iocTC32/st.cmd loads from a commented line after
+TC32.substitutions; do not load it for a USB TC-32, whose driver rejects these settings.
+measCompTemperatureCJC.template is loaded once for
 each of the 32 thermocouple channels (R is Ti0 to Ti31), and measCompTemperatureBank.template is
-loaded once for the base bank (R is Bank0, address 0).
+loaded once for the base bank (R is Bank0, address 0). ETC.substitutions also loads
+measCompTemperatureCJC.template, twice for the two cold-junction values of an E-TC (R is Unit, and N,
+the suffix of the record name, is 0 or 1, as is the address).
 
 **Thermocouple settings at a connection:** measCompTemperatureInReconnect.template processes the
 records TCType and OpenTCDetect of one channel again each time the port connects, so that the values of
@@ -899,7 +902,9 @@ ran.
     - COLD_JUNCTION_VALUE
     - Cold-junction temperature of the channel in Celsius. The driver reads the 32 values of the
       device with one request on every poll. The record is scanned I/O Intr. When the request
-      fails the record goes INVALID and the temperature records are not affected.
+      fails the record goes INVALID and the temperature records are not affected. An E-TC has two
+      values for the whole unit, and the records are $(P)UnitColdJunction0 and
+      $(P)UnitColdJunction1; the driver reads them with one request each.
   * - $(P)$(R)RejectFreq
     - mbbo
     - asynInt32
