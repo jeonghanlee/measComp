@@ -44,7 +44,16 @@ an error without disconnecting an otherwise healthy device.
 The driver does not write the thermocouple type or the open detection at a
 connection; the records of `measCompTemperatureInReconnect.template`, described
 below, write the values they hold. Thermocouple-type readback changes only after
-a successful write, and a failed write retains the previous cache value. TC32
+a successful write, and a failed write retains the previous cache value. A network TC-32
+refuses a type write that follows another one too closely (a reply with frame status 3,
+observed with 32 writes in under 0.2 s); the patched ULDAQ library reports the refusal as
+`ERR_DEV_NOT_READY`, and the driver then waits 50 ms and sends the write again, at most four
+more times. A write that is still refused fails: the record goes to alarm, the unit and the
+readback keep the previous type, and the port stays connected. The writes of the
+channel type (`TEMPERATURE_SENSOR` and the analog input type) are sent again in the same way;
+when such a write is still refused the record goes to alarm and the port stays connected, but
+its readback already holds the written value, because only the thermocouple type, the
+rejection frequency and the calibration table keep their previous readback on a failed write. TC32
 open detection is stored per 32-channel bank, so the last write to any channel in
 a bank determines that bank's value. When a channel is set back to a thermocouple
 input, the driver sends the last type written to it with success again, because
@@ -356,6 +365,10 @@ Linux builds require ULDAQ 1.2.2 with the TCP receive patch maintained by
 an incomplete TCP response header can be reported as success, allowing an invalid
 measurement before a later call detects the disconnection. The patch returns a
 connection error for these responses without changing complete-frame parsing.
+From `uldaq-env` commit d359f98 the patch also makes `ulAISetConfig()` return
+`ERR_DEV_NOT_READY` when a TC-32 refuses a channel type write; with an earlier
+library such a refusal returns no error, the driver does not send the write again,
+and the cases `temperature-type-refused` and `temperature-type-retry` of `tests/` fail.
 
 Follow the `uldaq-env` source initialization and platform configuration
 instructions. Its configuration targets apply the required patch; its build and

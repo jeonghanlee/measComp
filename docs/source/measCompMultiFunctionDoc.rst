@@ -832,7 +832,9 @@ This database is loaded once for each temperature input channel.
     - asynInt32
     - THERMOCOUPLE_TYPE
     - Thermocouple type. Choices are "Type J" (1), "Type K" (2), "Type T" (3), "Type 4"
-      (4), "Type R" (5), "Type S" (6), "Type B" (7), "Type N" (8)
+      (4), "Type R" (5), "Type S" (6), "Type B" (7), "Type N" (8). A network TC-32 can refuse
+      a type write that follows another one too closely; the driver sends it again up to four
+      times, 50 ms apart, and the record goes to alarm when the write is still refused.
   * - $(P)$(R)Filter
     - mbbo
     - asynInt32
