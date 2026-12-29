@@ -88,3 +88,12 @@ pattern
 {     R, ADDR}
 {Unit,    0}
 }
+
+# The two cold-junction temperatures of the unit
+file "$(MEASCOMP)/db/measCompTemperatureCJC.template"
+{
+pattern
+{     R, N, ADDR, PREC}
+{Unit, 0,    0,    2}
+{Unit, 1,    1,    2}
+}

@@ -169,6 +169,8 @@ typedef enum {
 #define calDateFieldString        "CAL_DATE_FIELD"
 // The cold-junction channels are the thermocouple channel numbers offset by this value.
 #define COLD_JUNCTION_CHANNEL_OFFSET 0x80
+// An E-TC has two cold-junction values for the whole unit
+#define ETC_COLD_JUNCTIONS 2
 
 // Waveform digitizer parameters - global
 #define waveDigDwellString        "WAVEDIG_DWELL"
@@ -1758,9 +1760,11 @@ void MultiFunction::reportColdJunctionStatus(int status)
 }
 
 #ifdef linux
-// Reads the cold-junction temperature of every thermocouple channel of a network TC32 with one
-// ulTInArray() call over the cold-junction channels, which are the channel numbers offset by 0x80, in
-// Celsius. A failure that is not a lost connection marks only the cold-junction values and leaves the
+// Reads the cold-junction temperatures of a network TC32 or an E-TC in Celsius from the cold-junction
+// channels, whose numbers start at 0x80. A TC32 has one value for each thermocouple channel and returns
+// them in one ulTInArray() call. An E-TC has two values for the whole unit, which ulTInArray() rejects, so
+// each takes one ulTIn() call; both calls ask the unit for the same pair, so the first failure ends the
+// read. A failure that is not a lost connection marks all cold-junction values of the unit and leaves the
 // temperature values alone. A lost connection is returned so that the poller leaves through its
 // disconnect path; *pInputStatus takes a failure so that LAST_ERROR_MESSAGE clears when the read recovers.
 // A device that reports no temperature channels has nothing to read and no request is sent.
@@ -1768,13 +1772,21 @@ int MultiFunction::readColdJunctions(int *pInputStatus)
 {
   double values[MAX_SIGNALS];
   if (numTemperatureIn_ <= 0) return 0;
-  for (int c=0; c<numTemperatureIn_; c++) values[c] = epicsNAN;
-  int callStatus = ulTInArray(daqDeviceHandle_, COLD_JUNCTION_CHANNEL_OFFSET,
-                              COLD_JUNCTION_CHANNEL_OFFSET + numTemperatureIn_ - 1, TS_CELSIUS,
-                              TINARRAY_FF_DEFAULT, values);
+  int count = (boardType_ == E_TC) ? ETC_COLD_JUNCTIONS : numTemperatureIn_;
+  for (int c=0; c<count; c++) values[c] = epicsNAN;
+  int callStatus = 0;
+  if (boardType_ == E_TC) {
+    for (int c=0; c<count && !callStatus; c++) {
+      callStatus = ulTIn(daqDeviceHandle_, COLD_JUNCTION_CHANNEL_OFFSET + c, TS_CELSIUS, TIN_FF_DEFAULT, &values[c]);
+    }
+  } else {
+    callStatus = ulTInArray(daqDeviceHandle_, COLD_JUNCTION_CHANNEL_OFFSET,
+                            COLD_JUNCTION_CHANNEL_OFFSET + count - 1, TS_CELSIUS,
+                            TINARRAY_FF_DEFAULT, values);
+  }
   if (isConnectionError(callStatus)) return callStatus;
   reportColdJunctionStatus(callStatus);
-  for (int c=0; c<numTemperatureIn_; c++) {
+  for (int c=0; c<count; c++) {
     if (callStatus) {
       setParamStatus(c, coldJunctionValue_, asynError);
       continue;
@@ -3460,18 +3472,16 @@ void MultiFunction::pollerThread()
         }
       } // for numAnalogIn_
 
-      // A network TC32 and an E-TC read their channels with ulTInArray(); a network TC32 also reads its
-      // cold junctions. The other boards read one channel at a time.
+      // A network TC32 and an E-TC read their channels with ulTInArray() and then their cold junctions.
+      // The other boards read one channel at a time.
       #ifdef linux
       if (boardType_ == ETH_TC32 || boardType_ == E_TC) {
         status = readTemperatureRuns(&inputStatus);
         if (isConnectionError(status)) goto error;
-        if (boardType_ == ETH_TC32) {
-          int coldJunctionResult = readColdJunctions(&inputStatus);
-          if (isConnectionError(coldJunctionResult)) {
-            status = coldJunctionResult;
-            goto error;
-          }
+        int coldJunctionResult = readColdJunctions(&inputStatus);
+        if (isConnectionError(coldJunctionResult)) {
+          status = coldJunctionResult;
+          goto error;
         }
       } else
       #endif

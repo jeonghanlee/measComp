@@ -126,10 +126,11 @@ static const char *reapplyPini()
     return "";
 }
 
-// Loads the records of an E-TC: the temperature records of the 8 channels, the calibration table and
-// calibration dates of the unit and, with RECONNECT_REAPPLY set, the asyn record of the port and the
-// records that process the type, open detection, scale and filter records of every channel again at a
-// connection; those four records are then loaded with PINI=NO, because the reconnect records write them.
+// Loads the records of an E-TC: the temperature records of the 8 channels, the calibration table,
+// calibration dates and two cold-junction temperatures of the unit and, with RECONNECT_REAPPLY set, the
+// asyn record of the port and the records that process the type, open detection, scale and filter records
+// of every channel again at a connection; those four records are then loaded with PINI=NO, because the
+// reconnect records write them.
 static int loadEtc(const char *inputTemplate)
 {
     std::string directory(inputTemplate);
@@ -137,6 +138,9 @@ static int loadEtc(const char *inputTemplate)
     char macros[160];
     std::string calibrationTemplate = directory + "measCompTemperatureCalibration.template";
     if (dbLoadRecords(calibrationTemplate.c_str(), "P=TEST:,R=Unit,PORT=DAQ,ADDR=0")) return 6;
+    std::string cjcTemplate = directory + "measCompTemperatureCJC.template";
+    if (dbLoadRecords(cjcTemplate.c_str(), "P=TEST:,R=Unit,N=0,PORT=DAQ,ADDR=0,PREC=3")) return 6;
+    if (dbLoadRecords(cjcTemplate.c_str(), "P=TEST:,R=Unit,N=1,PORT=DAQ,ADDR=1,PREC=3")) return 6;
 #ifdef RECONNECT_ASYN_DB
     bool reapply = std::getenv("RECONNECT_REAPPLY") != 0;
     if (reapply && dbLoadRecords(RECONNECT_ASYN_DB, "P=TEST:,R=asyn,PORT=DAQ,ADDR=0,IMAX=80,OMAX=80")) return 6;

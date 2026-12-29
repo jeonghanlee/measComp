@@ -347,8 +347,25 @@ The factory branch of `AiETc::setCfg_CalTableType` in ULDAQ 1.2.2 clears the
 open detection bit of the measurement byte instead of the calibration bit, so
 writing the Factory state to an E-TC leaves the field table selected and
 enables the open detection. The test `etc-calibration` records that result; use
-the Field state only until ULDAQ is corrected. The cold-junction temperatures of
-an E-TC are not published.
+the Field state only until ULDAQ is corrected.
+
+## E-TC cold-junction temperatures
+
+An E-TC measures two cold-junction temperatures for its 8 channels.
+`ETC.substitutions` loads `measCompTemperatureCJC.template` twice, and the
+records `UnitColdJunction0` and `UnitColdJunction1` show the first and the second
+value of the unit in Celsius. ULDAQ does not say which channels each value
+belongs to, so the records are named for the unit and not for channels.
+
+The driver reads both values in every poll with one `ulTIn()` call each, on the
+channels 0x80 and 0x81, because `ulTInArray()` accepts only the 8 thermocouple
+channels of an E-TC. Each call sends one request, whose answer holds both
+values. When a call fails without a lost connection, the read ends
+there, both records become INVALID and the temperature records are not
+affected; the failure is reported as described under Persistent thermocouple
+read errors below, with one line in the IOC log when it starts and one when it
+ends. A lost connection disconnects the port. The records are in place when
+`caget <prefix>UnitColdJunction0` returns a temperature.
 
 ## Persistent thermocouple read errors
 

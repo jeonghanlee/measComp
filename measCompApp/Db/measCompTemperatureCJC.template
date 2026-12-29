@@ -1,7 +1,9 @@
-# Cold-junction temperature of one thermocouple channel of a network TC32, in Celsius.
-# The driver reads all cold-junction channels once per poll. Load this template with the macros
-# P, R (the channel record name, for example Ti0), PORT and ADDR (the channel number).
-record(ai,"$(P)$(R)ColdJunction")
+# One cold-junction temperature of a network TC32 or an E-TC, in Celsius. The driver reads the
+# cold-junction values of the unit once per poll. Load this template with the macros P, R, PORT and ADDR.
+# For a TC32, which has one value for each channel, R is the channel record name, for example Ti0, and
+# ADDR the channel number. For an E-TC, which has two values for the whole unit, R is Unit, ADDR is 0 or 1,
+# and N, a suffix of the record name that is empty by default, is the same number.
+record(ai,"$(P)$(R)ColdJunction$(N=)")
 {
     field(SCAN, "$(SCAN=I/O Intr)")
     field(DTYP, "asynFloat64")

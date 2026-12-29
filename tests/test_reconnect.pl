@@ -47,7 +47,7 @@ my %CASES = map { $_ => 1 } qw(reconnect digital-word digital-control digital-po
     temperature-first-start-on temperature-first-start-on-reapply temperature-first-start-off-reapply
     temperature-first-start-default
     temperature-calibration-reported etc-calibration-reported etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle
-    poll-time-status temperature-type-refused temperature-type-retry);
+    etc-cold-junction poll-time-status temperature-type-refused temperature-type-retry);
 my $SENSOR_DISABLED = 1073741824;
 my $SENSOR_THERMOCOUPLE = 2;
 my $TC_TYPE_K = 2;
@@ -1905,6 +1905,9 @@ sub exercise_poll_time {
 # and enabled again, and the offline case that measCompTemperatureInReconnect.template delivers the types and
 # the open detection of the 8 channels at the first connection of an IOC started with the unit off.
 my $ETC_CHANNELS = 8;
+my $ETC_TEMPERATURE_COMMAND = 0x10;
+my $ETC_COLD_JUNCTION_COMMAND = 0x11;
+my $ETC_COUNTED_POLLS = 20;
 
 sub etc_healthy {
     my ($run, $value) = @_;
@@ -2134,6 +2137,96 @@ sub exercise_etc_calibration_cycle {
         wait_string($run, 'TEST:UnitCalDateFactory', $factory_text) eq $factory_text
         && wait_string($run, 'TEST:UnitCalDateField', $field_text) eq $field_text, {factory => $factory_text, field => $field_text});
     check($run, 'E-TC fixture commands supported', !@{$device->{errors}}, $device->{errors});
+    return;
+}
+
+# Positions in the fixture traffic, from the given one on, of the temperature requests, which start the
+# thermocouple part of an E-TC poll when all channels have one scale.
+sub etc_poll_starts {
+    my ($device, $from) = @_;
+    return grep { $device->{traffic}[$_]{command} == $ETC_TEMPERATURE_COMMAND } $from .. $#{$device->{traffic}};
+}
+
+# Number of cold-junction requests in each complete poll from the given position on.
+sub etc_cold_junction_counts {
+    my ($device, $from) = @_;
+    my @starts = etc_poll_starts($device, $from);
+    return map {
+        my ($first, $next) = @starts[$_, $_ + 1];
+        scalar grep { $device->{traffic}[$_]{command} == $ETC_COLD_JUNCTION_COMMAND } $first .. $next - 1;
+    } 0 .. $#starts - 1;
+}
+
+sub exercise_etc_cold_junction {
+    my ($run) = @_;
+    my $device = $run->{device};
+    my @records = map { "TEST:UnitColdJunction$_" } 0, 1;
+    read_prefix($run, 'READY');
+    etc_healthy($run, 22.5);
+    wait_record($run, $_, $device->{cold_junction}) for @records;
+
+    # Two different values, each in its own record.
+    my @expected = (24.25, 33.75);
+    $device->set_cold_junction($_, $expected[$_]) for 0, 1;
+    my @shown = map { wait_record($run, $records[$_], $expected[$_]) } 0, 1;
+    check($run, 'E-TC cold-junction records show the two values of the unit',
+        !grep({ abs($shown[$_]{value} - $expected[$_]) >= 0.001 || $shown[$_]{severity} != 0 } 0, 1), \@shown);
+
+    # The wait ends on the number of polls, whatever they carry.
+    my $from = @{$device->{traffic}};
+    wait_condition($run, sub { etc_poll_starts($device, $from) > $ETC_COUNTED_POLLS; });
+    my @counts = etc_cold_junction_counts($device, $from);
+    check($run, 'E-TC poll reads the cold junctions with two requests',
+        @counts >= $ETC_COUNTED_POLLS && !grep({ $_ != 2 } @counts), \@counts);
+
+    # A failure that lasts: the first request of a poll fails and no second one follows. The polls are
+    # judged from the first one that starts after the fixture recorded the fault.
+    my $mark = scalar @{$run->{driver_lines}};
+    my $faults = @{$device->{faults}};
+    $device->{fault} = [$ETC_COLD_JUNCTION_COMMAND, 'bad-size', 1];
+    wait_condition($run, sub { @{$device->{faults}} > $faults; }) or die "cold-junction fault not reached\n";
+    $from = @{$device->{traffic}};
+    wait_condition($run, sub { etc_poll_starts($device, $from) > $ETC_COUNTED_POLLS; });
+    @counts = etc_cold_junction_counts($device, $from);
+    my @failed = map { record_values($run, $_) } @records;
+    my ($state, $temperature) = (state($run), record_values($run, 'TEST:T0'));
+    my @starts = grep { /Calling TIn cold junction/ } driver_lines_since($run, $mark);
+    check($run, 'E-TC failed cold-junction read ends at its first request and marks both records only',
+        @counts >= $ETC_COUNTED_POLLS && !grep({ $_ != 1 } @counts) && !grep({ $_->{severity} != 3 } @failed)
+        && $state->{connected} == 1 && $temperature->{severity} == 0 && abs($temperature->{value} - 22.5) < 0.001
+        && @starts == 1,
+        {requests => \@counts, cold_junction => \@failed, state => $state, temperature => $temperature, lines => \@starts});
+
+    @expected = (26.5, 35.5);
+    $device->set_cold_junction($_, $expected[$_]) for 0, 1;
+    $device->{fault} = undef;
+    @shown = map { wait_record($run, $records[$_], $expected[$_]) } 0, 1;
+    wait_condition($run, sub { grep { /Cold junction read returned to normal/ } driver_lines_since($run, $mark); });
+    my @ends = grep { /Cold junction read returned to normal/ } driver_lines_since($run, $mark);
+    check($run, 'E-TC cold-junction records recover with the new values and report it once', @ends == 1
+        && !grep({ abs($shown[$_]{value} - $expected[$_]) >= 0.001 || $shown[$_]{severity} != 0 } 0, 1),
+        {records => \@shown, lines => \@ends});
+
+    # A connection lost at a cold-junction request. The lines are read after the reconnection, so a wrong
+    # line of the loss has arrived by then.
+    $mark = scalar @{$run->{driver_lines}};
+    $faults = @{$device->{faults}};
+    $device->{fault} = [$ETC_COLD_JUNCTION_COMMAND, 'eof'];
+    wait_condition($run, sub { @{$device->{faults}} > $faults; }) or die "cold-junction fault not reached\n";
+    my $disconnected = wait_condition($run, sub { state($run)->{connected} == 0; });
+    my @lost = map { record_values($run, $_) } @records;
+    $device->{online} = 1;
+    etc_healthy($run, 22.5);
+    @shown = map { wait_record($run, $records[$_], $expected[$_]) } 0, 1;
+    my @lines = driver_lines_since($run, $mark);
+    check($run, 'E-TC connection lost at a cold-junction request disconnects the port without a cold-junction error',
+        $disconnected && !grep({ $_->{severity} != 3 } @lost) && !grep({ /Calling TIn cold junction/ } @lines)
+        && !grep({ abs($shown[$_]{value} - $expected[$_]) >= 0.001 || $shown[$_]{severity} != 0 } 0, 1),
+        {disconnected => $disconnected, lost => \@lost, recovered => \@shown, lines => \@lines});
+    check($run, 'E-TC fixture commands supported', !@{$device->{errors}}, $device->{errors});
+    print {$run->{input}} "QUIT\n" or die "IOC input write: $!\n";
+    wait_exit($run, $EXIT_TIMEOUT) or die "IOC exit deadline exceeded\n";
+    check($run, 'E-TC IOC exits normally', $run->{ioc_exit} == 0, $run->{ioc_exit});
     return;
 }
 
@@ -2651,6 +2744,7 @@ sub main {
         elsif ($case eq q(etc-reapply-offline)) { exercise_etc_reapply_offline($run); }
         elsif ($case eq q(etc-calibration)) { exercise_etc_calibration($run); }
         elsif ($case eq q(etc-calibration-cycle)) { exercise_etc_calibration_cycle($run); }
+        elsif ($case eq q(etc-cold-junction)) { exercise_etc_cold_junction($run); }
         elsif ($case eq q(temperature-calibration-reported) || $case eq q(etc-calibration-reported)) {
             exercise_calibration_reported($run);
         }
@@ -2701,7 +2795,7 @@ Print usage and exit successfully.
 
 =item --case NAME
 
-Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, temperature-cold-start-reapply, temperature-cold-start-online, temperature-cold-start-values, temperature-write-count-on, temperature-write-count-off, temperature-first-start-on, temperature-first-start-on-reapply, temperature-first-start-off-reapply, temperature-first-start-default, temperature-calibration-reported, etc-calibration-reported, etc-connect, etc-sensor, etc-reapply-offline, etc-calibration, etc-calibration-cycle, poll-time-status, temperature-type-refused or temperature-type-retry. Each invocation creates a fresh IOC and its external fixtures.
+Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, temperature-cold-start-reapply, temperature-cold-start-online, temperature-cold-start-values, temperature-write-count-on, temperature-write-count-off, temperature-first-start-on, temperature-first-start-on-reapply, temperature-first-start-off-reapply, temperature-first-start-default, temperature-calibration-reported, etc-calibration-reported, etc-connect, etc-sensor, etc-reapply-offline, etc-calibration, etc-calibration-cycle, etc-cold-junction, poll-time-status, temperature-type-refused or temperature-type-retry. Each invocation creates a fresh IOC and its external fixtures.
 
 Enum cases compare all record enum states with public driver reads and model-specific expected values, write every supported selection through the record, and check RVAL, SDEF, asynchronous completion, alarm severity and public driver readback. They repeat two transport failures and reconnects. The init case holds the real IOC after record initialization, enables device responses, proves connection while interruptAccept is zero, and resumes IOC initialization.
 
@@ -2723,7 +2817,7 @@ The temperature-sensor case writes thermocouple type K to channel 0 of a network
 
 The temperature-reapply-offline case starts the IOC with a network TC32 off, sets the type and open detection records of the 32 channels while the port is disconnected, requires the records to keep their values, switches the device on and requires each channel to hold the type of its record and bank 0 the open detection of its records at the first connection, with bank 32 and the channels 32 to 63 unchanged. The temperature-reapply-cycle case writes the same records to a connected device, makes the device lose its configuration and reconnect, and requires the types and the open detection to be restored and no type write after the reconnect to disagree with the records. Both load the asyn record of the port and measCompTemperatureInReconnect.template for the 32 channels, which the test IOC does only when the case asks for it.
 
-The etc-connect, etc-sensor and etc-reapply-offline cases run the same IOC against the ETC fixture, an E-TC with 8 thermocouple channels. The test IOC loads the temperature records of the 8 channels when RECONNECT_ETC is set in its environment, which the test script does for these cases. etc-connect starts with the unit off, switches it on, and requires the 8 temperature records to show the fixture value with severity 0, one temperature request that covers all 8 channels, an open channel that reads -9999 and stays valid beside a disabled channel that reads -11111 with the other channels unchanged, and no unsupported fixture command. etc-sensor does for channel 0 of the E-TC what temperature-sensor does for a TC32 and requires the other 7 channels to keep type J. etc-reapply-offline does for the 8 channels what temperature-reapply-offline does for 32: it loads measCompTemperatureInReconnect.template and requires the types and the open detection of the unit at the first connection. The test IOC also loads measCompTemperatureCalibration.template with the record name Unit for the E-TC cases. etc-calibration reads the calibration table and both dates at the first connection, writes the Field state through the record beside a disabled open detection and requires the calibration bit to be set with the open detection bit unchanged, then writes the Factory state and requires the result that the ULDAQ source gives (the calibration bit stays set and the open detection bit is cleared), which fails once ULDAQ is corrected. etc-calibration-cycle starts with the unit off, writes the Field state, lets the unit lose its configuration and change both dates in a reconnection, and requires the table to be written back and the dates to be read again.
+The etc-connect, etc-sensor and etc-reapply-offline cases run the same IOC against the ETC fixture, an E-TC with 8 thermocouple channels. The test IOC loads the temperature records of the 8 channels when RECONNECT_ETC is set in its environment, which the test script does for these cases. etc-connect starts with the unit off, switches it on, and requires the 8 temperature records to show the fixture value with severity 0, one temperature request that covers all 8 channels, an open channel that reads -9999 and stays valid beside a disabled channel that reads -11111 with the other channels unchanged, and no unsupported fixture command. etc-sensor does for channel 0 of the E-TC what temperature-sensor does for a TC32 and requires the other 7 channels to keep type J. etc-reapply-offline does for the 8 channels what temperature-reapply-offline does for 32: it loads measCompTemperatureInReconnect.template and requires the types and the open detection of the unit at the first connection. The test IOC also loads measCompTemperatureCalibration.template with the record name Unit for the E-TC cases. etc-calibration reads the calibration table and both dates at the first connection, writes the Field state through the record beside a disabled open detection and requires the calibration bit to be set with the open detection bit unchanged, then writes the Factory state and requires the result that the ULDAQ source gives (the calibration bit stays set and the open detection bit is cleared), which fails once ULDAQ is corrected. etc-calibration-cycle starts with the unit off, writes the Field state, lets the unit lose its configuration and change both dates in a reconnection, and requires the table to be written back and the dates to be read again. etc-cold-junction gives the two cold-junction values of the unit different values and requires each of the records UnitColdJunction0 and UnitColdJunction1 to show its own, two cold-junction requests in every poll, a failed read that ends after its first request and marks both records but no temperature, the recovery of both, and a connection lost at a cold-junction request that disconnects the port without a cold-junction error.
 
 The poll-time-status case loads measCompDevice.template through RECONNECT_DEVICE and reads TEST:PollTimeMS of a network TC32. It requires the record to be valid with a value while the unit is connected, INVALID while the unit is disconnected after an EOF, valid with a time stamp later than the moment the unit returns, and valid while a digital input read fails with the bad-size fault kept armed and the port stays connected. The disconnection and the read error are confirmed from the temperature and digital input records before the poll time record is judged.
 
