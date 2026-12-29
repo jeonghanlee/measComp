@@ -5,7 +5,7 @@ Milestone index: 84122eb
 Canonical path: `docs/milestone-84122eb.md`
 Canonical branch or ref: site
 Git upstream: origin/site
-Remote tracker: none; GitHub milestone 2 of jeonghanlee/measComp, "Network thermocouple acquisition", is closed (2026-12-08), and issue [#16](https://github.com/jeonghanlee/measComp/issues/16) of row M4 is open with no milestone, as is issue [#19](https://github.com/jeonghanlee/measComp/issues/19) of row M9
+Remote tracker: none; GitHub milestone 2 of jeonghanlee/measComp, "Network thermocouple acquisition", is closed (2026-12-08), and no issue of the repository is open: issue [#16](https://github.com/jeonghanlee/measComp/issues/16) of row M4 and issue [#19](https://github.com/jeonghanlee/measComp/issues/19) of row M9 are closed (observed 2026-12-28T21:35Z)
 
 Next session entry point: Rows M9 and M10 are Complete: the poll time fix is on `site` since the merge commit 2a4d74f (issue #19 closed), and the fix of the two E-1608 bounds test races since cc07591; the 24-hour run of the tcmd session on the merged build (started 2026-12-28T05:44Z) is still to be reported. Row M11 is In progress: the real TC-32 run (G1, T1) showed that the spacing of the writes decides the drop; the captured run (T2) showed that the unit refuses the dropped writes with frame status 3 and that ULDAQ reports no error; the fixture fault `status` and the case `temperature-type-refused` are on `site` since ce962fd, reported to the uldaq-env session on 2026-12-28 with the SHA-256 of `tests/TC32.pm`; next, that session lands its patch (jeonghanlee/uldaq-env#7) and reports its commit and the error code; then the owner decides what the driver does on a refusal; the other decisions that wait are the shape of the E-TC cold-junction records (M3), a per-bank open detection record (outside M7), and the rank of each open Backlog row. The release tally of `## Milestone` is six M rows and one G row: five Complete, one In progress, and G1 Complete. The branch `site` holds the start-value fix since the merge commit c5f4c30 (2026-12-11) and the single-writer change of the thermocouple settings since the merge commit 017ec97 (2026-12-17); 017ec97 was sent to the office EPICS-env session on 2026-12-23 and to the lab EPICS-env and lab tcmd sessions on 2026-12-24, with the M9 plan; on 2026-12-28T09:55Z the lab EPICS tree holds the directories measComp-1612c38, measComp-1f3d7ad, measComp-2a21850, measComp-2a4d74f, measComp-8963799, measComp-c38974e and measComp-f95e8a3, and its link `modules/measComp` points to measComp-c38974e (recheck: `ls` of the `modules` directory and `readlink` of that link); the newest installed measComp is 2a4d74f, the merge commit of the poll time fix, and the commits after it change only tests and the register; the EPICS-env session installs a new commit after its owner authorizes it; the tcmd session reported by 2026-12-26 that its site database has `PINI=NO` on the four setting records (tcmd commit 4ef1d0b) and `OpenTCDetect` VAL 1 with no init record, and that its 24-hour run, started 2026-12-28T05:44Z, uses tcmd a658998 built on measComp-2a4d74f; which measComp directory the tcmd repository pins outside its tests was not reported.
 
@@ -512,7 +512,7 @@ The tcmd session holds the lab TC-32 and runs M11 / T1 on it; M11 waits for that
 
 ## Backlog
 
-Backlog rows are unassigned, use the same schema, and are excluded from the release tally. Four rows are Open, and their priority is undecided except where a row says otherwise; M8 is Complete.
+Backlog rows are unassigned, use the same schema, and are excluded from the release tally. Three rows are Open, and their priority is undecided except where a row says otherwise; M4 and M8 are Complete.
 
 ### Work
 
@@ -520,7 +520,7 @@ Backlog rows are unassigned, use the same schema, and are excluded from the rele
 | --- | --- | --- | --- | --- | --- | --- |
 | M2 | Persistent errors of the other poll-loop reads | Carry-forward | Open | No | | The two analog input reads report a persistent error once per change as the temperature read does, or the owner records that they need not; the digital input, counter and scan status reads already report once per outage; the priority is low and the fixture is undecided; [detail](#m2---persistent-errors-of-the-other-poll-loop-reads) |
 | M3 | E-TC array read | Carry-forward | Open | No | | The E-TC reads its channels with one request per poll and exposes its cold-junction temperatures, calibration table and calibration dates, verified with an E-TC protocol fixture and on a real E-TC; the array read and the calibration records are implemented (commit 250828a) and pass the fixture cases, the cold-junction records wait for the owner to decide their shape, the real-E-TC check of the array read, the calibration table and the dates passed on 2a21850 (T6, 2026-12-25), and the priority is low; [detail](#m3---e-tc-array-read) |
-| M4 | Thermocouple settings not sent after a sensor change or an offline start | Carry-forward | Open | No | | After a channel is set to disabled and back to a thermocouple input, and after an IOC start with the unit off, the driver sends the thermocouple type and open-detect setting to the unit, or the owner records that it need not, verified by reading the type back from the unit; priority undecided, the first remedy (the type sent again after the sensor write) is in commit 8729a11, and the second remedy (a template with the asyn record of the port) is in commit 322bc8e and passes its fixture cases; issue #16; [detail](#m4---thermocouple-settings-not-sent-after-a-sensor-change-or-an-offline-start) |
+| M4 | Thermocouple settings not sent after a sensor change or an offline start | Carry-forward | Complete | No | | After a channel is set to disabled and back to a thermocouple input, and after an IOC start with the unit off, the driver sends the thermocouple type and open-detect setting to the unit, or the owner records that it need not, verified by reading the type back from the unit; closed 2026-12-28 on the type read back from the real TC-32 (T4, 2026-12-26); the first remedy (the type sent again after the sensor write) is in commit 8729a11, and the second remedy (a template with the asyn record of the port) is in commit 322bc8e and passes its fixture cases; issue #16, closed; [detail](#m4---thermocouple-settings-not-sent-after-a-sensor-change-or-an-offline-start) |
 | M5 | Long power-off of the TC-32 on hardware | Carry-forward | Open | No | | A power-off of the TC-32 of several hours with the IOC running is observed, with the retry intervals, the process size and the recovery recorded, or the owner records that it need not; 3-hour outages of the TC-32 and the E-TC were observed on 2026-12-24 and 2026-12-25 (T1), and the 60-second cap stays unverified until an attempt lasts longer than 6 seconds; [detail](#m5---long-power-off-of-the-tc-32-on-hardware) |
 | M8 | Support library records its ULDAQ dependency | Carry-forward | Complete | No | | The library built from the upstream Makefile lists libuldaq as needed, with `ULDAQ_DIR` defined and undefined; the owner chose to carry it in the upstream Makefile (option A, 2026-12-09) and the change, commit 484d00d, is merged into `site` as 8963799; observed in a scratch build of tcmd on 2026-12-09; [detail](#m8---support-library-records-its-uldaq-dependency) |
 
@@ -678,7 +678,7 @@ Last Compared: never
 Origin: 84122eb / M4
 Identity History: none
 GitHub Issue: [#16](https://github.com/jeonghanlee/measComp/issues/16)
-Status: Open
+Status: Complete
 
 ##### Summary
 
@@ -701,6 +701,7 @@ Out of scope: the restore of values written successfully before a connection los
 - Decision Date: 2026-12-04. The owner chose to register the observation as a backlog row and to include the case that the driver does not send the type again after the unit is powered on when the IOC had started with it off.
 - Decision Date: 2026-12-05. The owner stated that the value of the record is the source of truth: when a connection is established the IOC writes the settings of the records to the unit, including when the IOC started first and the unit was powered on later, and chose to start with the sensor write (the first remedy).
 - Decision Date: 2026-12-26. The owner chose to record the real-unit run of the tcmd session on 2a21850 (T3); the priority of the row is still undecided.
+- Decision Date: 2026-12-28. The owner chose to close this row and issue #16 on the type read back from the real TC-32 (T4): both remedies are on `site` (8729a11 and 322bc8e, with the single-writer change 017ec97), the tcmd site database loads the reconnect records with `PINI=NO`, and the unit held the type of the records after an IOC start with the unit off and after a sensor write.
 
 ##### Implementation Plan
 
@@ -720,6 +721,7 @@ Superseded Plan Artifacts: none
 | T1 | Integration | Write the sensor of one channel to disabled and back to a thermocouple after a type has been written, then read the type of every channel from the device or the fixture. | Common integration environment, or the real TC-32 with the session that has it | The channel holds the written type; the driver before the change returns J on that channel. |
 | T2 | Integration | Start the IOC with the unit off and the type records at a type other than J, power the unit on, then read the type of every channel from the device or the fixture. | Common integration environment, or the real TC-32 with the session that has it | The unit holds the type of the records; the driver before the change leaves the type the unit already holds. |
 | T3 | Real unit | The tcmd session switches the input of one channel and of all channels off and on through `TEMPERATURE_SENSOR` and reads the records and the type; it sets the open detection of the unit to Disable, powers the unit off for 2 minutes with no IOC, and starts the IOC with the unit off. | The tcmd laboratory with the real TC-32 and E-TC | The channels read -11111 while off and are valid after the enable with type K kept; the unit holds the open detection the records give after the first connection. |
+| T4 | Real unit | The tcmd session sets the 32 channels of the unit to type J with no IOC, then (A) starts the site IOC with the unit off and the type records at K, powers the unit on and waits for valid temperatures, and (B) starts the IOC with the unit on, writes `TEMPERATURE_SENSOR` of channel 0 to disabled and back to thermocouple; after each it stops the IOC and reads the type of the 32 channels from the unit with `ulAIGetConfig(AI_CFG_CHAN_TC_TYPE)`. | Real TC-32 with the tcmd session, measComp 2a21850 | The unit holds type K on all 32 channels after A and after B. |
 
 ##### Verification Results
 
@@ -728,6 +730,7 @@ Superseded Plan Artifacts: none
 | T1 | 2026-12-05 | Common integration environment (TC32 fixture, ULDAQ 5bf26d9), commit 8729a11 with a clean working tree | Passed with the change; failed without it | `--case temperature-sensor`: with the change all five checks passed and channel 0 held type K (2) after the enable; the IOC built from HEAD 207c45b failed the check "enabled channel holds the type written before" with type J (1) on channel 0 |
 | T2 | 2026-12-05 | Common integration environment (TC32 fixture, ULDAQ 5bf26d9, asyn 4.46.0); rerun on commit 322bc8e with a clean working tree | Passed with the template; failed without it | `--case temperature-reapply-offline` and `--case temperature-reapply-cycle`: started with the unit off and the 32 type records at the states 0 to 7 and the open detection records at Enable, each channel held the type of its record and bank 0 the open detection after the unit was switched on, with bank 32 and the channels 32 to 63 unchanged; after a power cycle with the IOC running the same values were restored and none of 33 type writes disagreed with the records; without the template records the offline case left type J on all 64 channels; the cases temperature-sensor, reconnect, temperature-diagnostics and temperature-array also passed at commit 322bc8e |
 | T3 | 2026-12-25 | The tcmd laboratory; measComp 2a21850 installed in the lab tree as `measComp-2a21850`, EPICS Base 7.0.10; tcmd site database with `PINI=NO` on the four setting records | Pass on both units: -11111 with LOLO MAJOR while the input was off, valid 1 to 2 s after the enable, type K kept, no driver line; the E-TC kept open detection Disable through the power-off with no IOC, and the IOC started with the unit off wrote Enable back at the first connection. The report does not state how the type was read back | Results reported by the tcmd session on 2026-12-25 (tcmd commit 7f72827), written here |
+| T4 | 2026-12-26T10:15Z-10:19Z | Real TC-32 with the tcmd session (tcmd 3b97555, clean tree), measComp 2a21850 installed in the lab tree, site database with `PINI=NO` on the four setting records and the reconnect records, a new empty autosave directory; read-back with the IOC stopped and no other client | Pass. Before: the unit read 32 x J after it was set with 0.2 s between channels. A: IOC started with the unit off (`CNCT` 0, 32 channels INVALID), unit powered on, `CNCT` 1 and 32 channels without alarm 24 s later; read-back 32 x K. B: with the unit on, channel 0 read -11111 with MAJOR while disabled and was valid 10 s after the write back to thermocouple; read-back 32 x K, channel 0 included | Results reported by the tcmd session on 2026-12-26, written here |
 
 Both cases also passed on the branch `fix-cold-start-records` at commit ee5428e on 2026-12-09 (row M1, T3).
 
@@ -738,16 +741,17 @@ Both cases also passed on the branch `fix-cold-start-records` at commit ee5428e 
 - Reported 2026-12-07 by the tcmd session on the real E-TC: the reconnect records sent the type and the open detection at the first connection and the unit read them back (see row M3).
 - Answered 2026-12-05 by the `tcmd` session: its site database loads its own copy `tcmdApp/Db/measCompTemperatureIn-alsu.template`, so a change of the shipped template reaches the site only when `tcmd` ports it; the type record is restored by autosave before PINI, so a re-process sends the restored value; `OpenTCDetect` has no autosave and a helper record writes Enable once at start; the re-process must send the current value of the record and must not re-read the driver. Answered 2026-12-05 by the EPICS-env session: the commit must be pushed before the pin can take it, and the module check of that repository runs a fixed table of cases that holds a new case only after a line is added there.
 - Issue: the owner delegated the issue operations on 2026-12-04 and issue #16 was created from a body that states the two cases, the cause and three acceptance criteria. The read-back shows state OPEN, label bug, assignee jeonghanlee and no milestone.
+- Closed on 2026-12-28 by the owner's decision: both remedies are on `site` (8729a11, 322bc8e, with ee5428e and 017ec97), the fixture cases pass (T1, T2), and the type read back from the real TC-32 equals the records after a sensor write and after an IOC start with the unit off (T4), with the recovery from a power-off in row M7 / T4. Issue #16 was closed on 2026-12-28T21:35:10Z (completed) by the owner's issue delegation, with its body brought to the shipped change and a comment that gives the three real-unit results; observed CLOSED on 2026-12-28T21:35Z.
 
 ##### GitHub Projection
 
 Title: Send thermocouple settings to the unit
 Labels: bug
 GitHub Milestone: none
-Observed State: open
+Observed State: CLOSED
 Observed Labels: bug
 Observed Milestone: none
-Last Compared: 2026-12-05T03:18:51Z; remote updated at 2026-12-05T03:14:46Z
+Last Compared: 2026-12-28T21:35Z
 
 #### M5 - Long Power-Off Of The TC-32 On Hardware
 
