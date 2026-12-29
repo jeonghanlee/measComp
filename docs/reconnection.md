@@ -206,22 +206,27 @@ interval, so an outage of a few seconds recovers as quickly as before. From
 the third failure on, the next attempt waits ten times as long as the failed
 attempt took, at least five and at most 60 seconds; a device whose attempts
 time out after three seconds is then retried every 30 seconds and holds the
-lock about a tenth of the time. A device that answers again is connected at
-its next attempt, so it can take up to that interval to reappear. Disabling
-and enabling the port, or turning auto-connect off and on, starts the interval
-over, so an operator who has restored a device can ask for a prompt retry.
+lock about a tenth of the time. A real TC-32 and a real E-TC, powered off for
+three hours with the IOC running, were retried every 30 to 33 seconds, and all
+their channels returned after the power-on without an IOC restart. A device
+that answers again is connected at its next attempt, so it can take up to that
+interval to reappear. Disabling and enabling the port, or turning
+auto-connect off and on, starts the interval over, so an operator who has
+restored a device can ask for a prompt retry.
 The poller reads these settings every 0.1 seconds but not during a connection
 attempt, so keep the port disabled until an attempt in progress has ended,
 a few seconds; a shorter change can go unnoticed and leave the spaced
 interval in place.
 
 The spacing reduces how often a silent device blocks the other ports; it does
-not remove the blocking. These limits remain and need changes in ULDAQ:
+not remove the blocking. These limits remain:
 
 - Each attempt to a silent device still stops every other port for the
-  vendor's connection timeout, about three seconds, because ULDAQ 1.2.2 has no
-  way to configure its 3-second connection and command timeouts
-  (jeonghanlee/uldaq-env#3).
+  vendor's connection timeout, about three seconds. From `uldaq-env`
+  commit 0d9b592 the ULDAQ patch can set the connection and command timeouts
+  of a network device (`DEV_CFG_NET_CONNECT_TIMEOUT` and
+  `DEV_CFG_NET_COMMAND_TIMEOUT`, default 3000 ms), but the driver does not set
+  them, so the defaults apply.
 - The read in progress when a device goes silent waits for one command
   timeout, and the first three attempts of an outage, about 15 seconds, keep
   the five-second retry, so the other ports are blocked during that time as
