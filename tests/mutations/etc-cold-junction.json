@@ -1,0 +1,74 @@
+{
+   "mutations" : [
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "etc-cold-junction-swapped",
+         "intended" : [
+            "E-TC cold-junction records show the two values of the unit"
+         ],
+         "new" : "      callStatus = ulTIn(daqDeviceHandle_, COLD_JUNCTION_CHANNEL_OFFSET + count - 1 - c, TS_CELSIUS, TIN_FF_DEFAULT, &values[c]);\n",
+         "old" : "      callStatus = ulTIn(daqDeviceHandle_, COLD_JUNCTION_CHANNEL_OFFSET + c, TS_CELSIUS, TIN_FF_DEFAULT, &values[c]);\n"
+      },
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "etc-cold-junction-extra-read",
+         "intended" : [
+            "E-TC poll reads the cold junctions with two requests"
+         ],
+         "new" : "    ulTIn(daqDeviceHandle_, COLD_JUNCTION_CHANNEL_OFFSET, TS_CELSIUS, TIN_FF_DEFAULT, &values[0]);\n    for (int c=0; c<count && !callStatus; c++) {\n",
+         "old" : "    for (int c=0; c<count && !callStatus; c++) {\n"
+      },
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "etc-cold-junction-reads-on",
+         "intended" : [
+            "E-TC failed cold-junction read ends at its first request and marks both records only"
+         ],
+         "new" : "    for (int c=0; c<count; c++) {\n      int readStatus = ulTIn(daqDeviceHandle_, COLD_JUNCTION_CHANNEL_OFFSET + c, TS_CELSIUS, TIN_FF_DEFAULT, &values[c]);\n      if (!callStatus) callStatus = readStatus;\n",
+         "old" : "    for (int c=0; c<count && !callStatus; c++) {\n      callStatus = ulTIn(daqDeviceHandle_, COLD_JUNCTION_CHANNEL_OFFSET + c, TS_CELSIUS, TIN_FF_DEFAULT, &values[c]);\n"
+      },
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "etc-cold-junction-marks-one",
+         "intended" : [
+            "E-TC failed cold-junction read ends at its first request and marks both records only"
+         ],
+         "new" : "      if (c == 0) setParamStatus(c, coldJunctionValue_, asynError);\n",
+         "old" : "      setParamStatus(c, coldJunctionValue_, asynError);\n"
+      },
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "etc-cold-junction-marks-temperature",
+         "intended" : [
+            "E-TC failed cold-junction read ends at its first request and marks both records only"
+         ],
+         "new" : "      setParamStatus(c, coldJunctionValue_, asynError);\n      setParamStatus(c, temperatureInValue_, asynError);\n",
+         "old" : "      setParamStatus(c, coldJunctionValue_, asynError);\n"
+      },
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "etc-cold-junction-stays-invalid",
+         "intended" : [
+            "E-TC cold-junction records recover with the new values and report it once"
+         ],
+         "new" : "    asynStatus heldStatus = asynSuccess;\n    getParamStatus(c, coldJunctionValue_, &heldStatus);\n    if (heldStatus != asynError) setParamStatus(c, coldJunctionValue_, asynSuccess);\n",
+         "old" : "    setParamStatus(c, coldJunctionValue_, asynSuccess);\n"
+      },
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "etc-cold-junction-loss-ignored",
+         "intended" : [
+            "E-TC connection lost at a cold-junction request disconnects the port without a cold-junction error"
+         ],
+         "new" : "  reportColdJunctionStatus(callStatus);\n",
+         "old" : "  if (isConnectionError(callStatus)) return callStatus;\n  reportColdJunctionStatus(callStatus);\n"
+      }
+   ]
+}

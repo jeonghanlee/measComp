@@ -1,0 +1,34 @@
+{
+   "mutations" : [
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "analog-shared-status",
+         "intended" : [
+            "analog read error reported once per channel beside a valid channel"
+         ],
+         "new" : "          reportReadStatus(&analogReadStatus_[0], i, status, \"AIn\", \"Analog input channel\");\n          // We want to force a callback",
+         "old" : "          reportReadStatus(&analogReadStatus_[i], i, status, \"AIn\", \"Analog input channel\");\n          // We want to force a callback"
+      },
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "analog-no-end-line",
+         "intended" : [
+            "first analog channel reports its return to normal once while the other still fails"
+         ],
+         "new" : "  if (status == *pLastStatus) return;\n  *pLastStatus = status;\n  if (!status) return;\n",
+         "old" : "  if (status == *pLastStatus) return;\n  *pLastStatus = status;\n"
+      },
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "analog-keeps-state",
+         "intended" : [
+            "analog read error reported again once per channel after a reconnect"
+         ],
+         "new" : "    for (int i=0; i<MAX_SIGNALS; i++) tempReadStatus_[i] = 0;\n",
+         "old" : "    for (int i=0; i<MAX_SIGNALS; i++) tempReadStatus_[i] = analogReadStatus_[i] = 0;\n"
+      }
+   ]
+}

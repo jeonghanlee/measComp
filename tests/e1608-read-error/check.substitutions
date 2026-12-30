@@ -1,0 +1,21 @@
+# Analog inputs 0 to 7, and for inputs 0 and 1 a record that writes the range value without the limits of the menu.
+file "$(MEASCOMP)/db/measCompAnalogIn.template"
+{
+pattern
+{R, ADDR, P, PORT, SCAN, EGUF, EGUL, HOPR, LOPR, PREC, RANGE}
+{Ai0, 0, "E1608T:", E1608, "1 second", 10, -10, 10, -10, 4, 0}
+{Ai1, 1, "E1608T:", E1608, "1 second", 10, -10, 10, -10, 4, 0}
+{Ai2, 2, "E1608T:", E1608, "1 second", 10, -10, 10, -10, 4, 0}
+{Ai3, 3, "E1608T:", E1608, "1 second", 10, -10, 10, -10, 4, 0}
+{Ai4, 4, "E1608T:", E1608, "1 second", 10, -10, 10, -10, 4, 0}
+{Ai5, 5, "E1608T:", E1608, "1 second", 10, -10, 10, -10, 4, 0}
+{Ai6, 6, "E1608T:", E1608, "1 second", 10, -10, 10, -10, 4, 0}
+{Ai7, 7, "E1608T:", E1608, "1 second", 10, -10, 10, -10, 4, 0}
+}
+file "$(CHECK_DIR)/rawrange.template"
+{
+pattern
+{R, ADDR}
+{Ai0, 0}
+{Ai1, 1}
+}

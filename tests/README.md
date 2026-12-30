@@ -97,6 +97,29 @@ driver mutex that the poller holds for a whole poll, so the poll in progress
 has finished when the request count is taken. The fixture rejects
 unexpected protocol commands and requests for absent EXP-32 channels.
 
+## Running every case
+
+`tests/run_cases.bash` runs the cases one after another, each in its own network
+namespace, and gives each case the template and the hosts file that its section
+below names. Run it after a change of the driver, the templates, the fixtures or
+the test script. It needs the unprivileged `unshare` of the prerequisites. Run it
+from the repository root, outside a namespace shell, with `BUILD` set as above:
+
+```bash
+bash tests/run_cases.bash
+bash tests/run_cases.bash etc-connect enum-tc32-online
+bash tests/run_cases.bash --list
+```
+
+The first command runs every case, which takes about 13 minutes, the second the
+named cases, and the third prints the case names. Each case gets one line, `PASS`
+or `FAIL` with the runner's status and last message, and the last line gives the
+totals. The exit status is 0 when every case passed, 1 when one failed and 2 on a
+usage or setup error. The directory `$BUILD/cases`, or `OUTDIR` when it is set,
+keeps `CASE.log`, `CASE.out`, `CASE.err` and `CASE.log.json` of each case, with the
+contents described under Exit loop. A new case that needs another template than
+`measCompTemperatureIn.template` or the hosts file gets its line in `run_case()`.
+
 ## Digital write cases
 
 `--case` selects one independent case; omitting it runs `reconnect`. Every
@@ -448,6 +471,21 @@ one line for each channel. The message check of the last recovery has no negativ
 control here; `read-error` covers the same code. The read of a USB-TEMP-AI, which
 uses the same function, is not tested, because no fixture exists for it.
 
+The directory `tests/e1608-read-error` holds the same check for a real E-1608. Its
+IOC loads the analog inputs, the device records and one record for each of the
+inputs 0 and 1 that writes the range value, and no output record. Start it with
+the application of the build under test:
+
+```bash
+export MEASCOMP=/path/to/measComp CHECK_DIR="$PWD/tests/e1608-read-error" UNIQUE_ID=address-of-the-unit
+"$MEASCOMP/bin/linux-x86_64/measCompApp" "$CHECK_DIR/st.cmd"
+```
+
+Write 15 to `E1608T:Ai0RawRange` and `E1608T:Ai1RawRange` with `caput`, and later 1
+to each. The console must show one line for each input after the first writes and
+one after its second. Without an input mode record the driver reads the inputs 0 to
+3 only, so `Ai4` to `Ai7` stay INVALID. The range is not stored in the unit.
+
 Run it after a change of the analog input read or of `reportReadStatus()`. Enter
 the namespace shell and create the addresses as in the first section of this
 file before the block, because its last line leaves that shell; the case needs
@@ -745,7 +783,10 @@ timeout 120s perl "$RUNNER" --case temperature-type-retry "$IOC" "$DBD" "$TEMPLA
 Apply each change separately to a scratch copy of the named source, rebuild
 with `build_reconnect.pl`, and run the complete test. A failure counts only at
 the expected assertion or deadline; a build or setup failure is not a detected
-driver defect.
+driver defect. The files `tests/mutations/CASE.json` hold the exact changes of the
+cases `etc-cold-junction` and `analog-read-error`, with the file, the old and the
+new text and the expected failure of each mutation. The old text must occur once in
+the file; correct the entry when a change of the driver moves it.
 
 | Mutation ID | Source change | Expected failure |
 | --- | --- | --- |

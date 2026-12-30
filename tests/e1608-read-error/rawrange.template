@@ -1,0 +1,6 @@
+# Writes the vendor range value of one analog input. 15 is 20 V, which an E-1608 does not support; 1 is 10 V.
+record(longout,"E1608T:$(R)RawRange")
+{
+    field(DTYP, "asynInt32")
+    field(OUT,  "@asyn(E1608,$(ADDR))ANALOG_IN_RANGE")
+}
