@@ -57,9 +57,13 @@ rejection frequency and the calibration table keep their previous readback on a 
 driver keeps the process-wide vendor lock while it waits, so a write refused at every attempt
 holds the poll of this port and the vendor calls of every other port of the IOC for about
 0.2 s, and such writes in a row add up; `PollTimeMS` shows the longer poll. TC32
-open detection is stored per 32-channel bank, so the last write to any channel in
-a bank determines that bank's value. When a channel is set back to a thermocouple
-input, the driver sends the last type written to it with success again, because
+open detection is stored per 32-channel bank, and an E-TC has one setting for its
+8 channels, so the last write to any channel in a bank determines that bank's
+value. The `OpenTCDetect` records of the other channels do not follow it: each
+shows the value written to itself last, so after a write to one channel the
+others can show a value that the device does not hold. Give all channels of a
+bank the same value, and change all of them together. When a channel is set back
+to a thermocouple input, the driver sends the last type written to it with success again, because
 ULDAQ then sets the type of the channel to J. The rejection frequency and the
 calibration table written with success are written again by the driver at each
 connection. Temperature scale and filter remain in the driver's parameter cache.
