@@ -7,7 +7,7 @@ Canonical branch or ref: site
 Git upstream: origin/site
 Remote tracker: none; GitHub milestone 2 of jeonghanlee/measComp, "Network thermocouple acquisition", is closed (2026-12-08), and no issue of the repository is open: issue [#16](https://github.com/jeonghanlee/measComp/issues/16) of row M4 and issue [#19](https://github.com/jeonghanlee/measComp/issues/19) of row M9 are closed (observed 2026-12-28T21:35Z)
 
-Next session entry point: No row of `## Milestone` is open. Ask the owner for the next work: the decisions that wait are a per-bank open detection record (outside M7), and whether the open Backlog row M2, whose priority is low, is done and with which fixture. The measComp tag 4.4-2 is on d3a3e41 since 2026-12-29 and requires the uldaq-env tag 1.2.2-4 (df3beb4), because the case `etc-calibration` fails with an earlier library (row M12); both are installed in the lab tree since that day, and both names were sent to the lab and the office EPICS-env sessions (delivery to the office session not confirmed; if its repository still names 4.4-1, ask whether the message arrived). The ULDAQ patch of row M11 has the uldaq-env tag 1.2.2-3 on d359f98 since 2026-12-29; the tag and the measComp merge commit 80621a6 were sent on that day to the office EPICS-env session, which pins measComp 4.4-1 and uldaq-env 1.2.2-3 since its commit b9af662 of that day and must move both to 4.4-2 and 1.2.2-4 in one step, and the tag to the lab EPICS-env session. The writes that the library still does not check for a refusal are listed in jeonghanlee/uldaq-env#8, which is open. The fork has its first own tag since 2026-12-29: 4.4-1 on 22fc011, where 4.4 is the upstream version and 1 the serial of the fork; its driver, records and tests equal 80621a6 and a4de240, it requires uldaq-env 1.2.2-3, and it was sent to the lab and the office EPICS-env sessions on that day. Later changes are made on `site` without a branch (decided 2026-12-28). The cold-junction part of M3, two records of the E-TC decided on 2026-12-29, is in commit 62287f3, which 4.4-2 contains and 4.4-1 does not, and M3 is Complete since that day. The release tally of `## Milestone` is seven M rows and one G row: all Complete. The branch `site` holds the start-value fix since the merge commit c5f4c30 (2026-12-11) and the single-writer change of the thermocouple settings since the merge commit 017ec97 (2026-12-17); 017ec97 was sent to the office EPICS-env session on 2026-12-23 and to the lab EPICS-env and lab tcmd sessions on 2026-12-24, with the M9 plan; on 2026-12-29 the lab EPICS tree holds the directories measComp-1612c38, measComp-1f3d7ad, measComp-2a21850, measComp-2a4d74f, measComp-a4de240, measComp-767d096, measComp-4.4.2 (the tag 4.4-2), measComp-8963799, measComp-c38974e and measComp-f95e8a3, and its link `modules/measComp` points to measComp-c38974e (recheck: `ls` of the `modules` directory and `readlink` of that link); the newest installed measComp is 4.4.2, and the ULDAQ library of the tree is built from uldaq-env 1.2.2-4, which every measComp directory of the tree loads; the EPICS-env session installs a new commit after its owner authorizes it; the tcmd session reported that its site database has `PINI=NO` on the four setting records (tcmd commit 4ef1d0b) and `OpenTCDetect` VAL 1 with no init record, that its 24-hour run on measComp-2a4d74f ended on 2026-12-29 (row M9), and that its checks of 2026-12-29 used measComp-a4de240 with tcmd d22df3a on the TC-32 (row M11) and measComp-767d096 with later tcmd changes on the E-TC (row M3, T8, and row M12, T4); which measComp directory the tcmd repository pins outside its tests was not reported.
+Next session entry point: No row of `## Milestone` is open. The Backlog row M2 is In progress: its driver change passes the fixture cases (T1 to T3) and the run on the real E-1608 (T4). What remains is to close it with the owner's decision once the change is on `origin/site`, and to tell its commit to the lab and the office EPICS-env sessions; no tag contains it. After it, ask the owner for the next work: the decision that waits is a per-bank open detection record (outside M7). The measComp tag 4.4-2 is on d3a3e41 since 2026-12-29 and requires the uldaq-env tag 1.2.2-4 (df3beb4), because the case `etc-calibration` fails with an earlier library (row M12); both are installed in the lab tree since that day, and both names were sent to the lab and the office EPICS-env sessions (the office session confirmed them on that day and passed all 53 cases with both on EPICS Base 7.0.11, on Debian 13 and Rocky Linux 8.10; its pins move when its owner accepts the plan). The ULDAQ patch of row M11 has the uldaq-env tag 1.2.2-3 on d359f98 since 2026-12-29; the tag and the measComp merge commit 80621a6 were sent on that day to the office EPICS-env session, which pins measComp 4.4-1 and uldaq-env 1.2.2-3 since its commit b9af662 of that day and must move both to 4.4-2 and 1.2.2-4 in one step, and the tag to the lab EPICS-env session. The writes that the library still does not check for a refusal are listed in jeonghanlee/uldaq-env#8, which is open. The fork has its first own tag since 2026-12-29: 4.4-1 on 22fc011, where 4.4 is the upstream version and 1 the serial of the fork; its driver, records and tests equal 80621a6 and a4de240, it requires uldaq-env 1.2.2-3, and it was sent to the lab and the office EPICS-env sessions on that day. Later changes are made on `site` without a branch (decided 2026-12-28). The cold-junction part of M3, two records of the E-TC decided on 2026-12-29, is in commit 62287f3, which 4.4-2 contains and 4.4-1 does not, and M3 is Complete since that day. The release tally of `## Milestone` is seven M rows and one G row: all Complete. The branch `site` holds the start-value fix since the merge commit c5f4c30 (2026-12-11) and the single-writer change of the thermocouple settings since the merge commit 017ec97 (2026-12-17); 017ec97 was sent to the office EPICS-env session on 2026-12-23 and to the lab EPICS-env and lab tcmd sessions on 2026-12-24, with the M9 plan; on 2026-12-29 the lab EPICS tree holds the directories measComp-1612c38, measComp-1f3d7ad, measComp-2a21850, measComp-2a4d74f, measComp-a4de240, measComp-767d096, measComp-4.4.2 (the tag 4.4-2), measComp-8963799, measComp-c38974e and measComp-f95e8a3, and its link `modules/measComp` points to measComp-c38974e (recheck: `ls` of the `modules` directory and `readlink` of that link); the newest installed measComp is 4.4.2, and the ULDAQ library of the tree is built from uldaq-env 1.2.2-4, which every measComp directory of the tree loads; the EPICS-env session installs a new commit after its owner authorizes it; the tcmd session reported that its site database has `PINI=NO` on the four setting records (tcmd commit 4ef1d0b) and `OpenTCDetect` VAL 1 with no init record, that its 24-hour run on measComp-2a4d74f ended on 2026-12-29 (row M9), and that its checks of 2026-12-29 used measComp-a4de240 with tcmd d22df3a on the TC-32 (row M11) and measComp-767d096 with later tcmd changes on the E-TC (row M3, T8, and row M12, T4); which measComp directory the tcmd repository pins outside its tests was not reported.
 
 ## Scope
 
@@ -608,13 +608,13 @@ The tcmd session holds the lab TC-32 and runs M11 / T1 on it; M11 waits for that
 
 ## Backlog
 
-Backlog rows are unassigned, use the same schema, and are excluded from the release tally. M2 is Open and its priority is low; M3, M4, M5 and M8 are Complete.
+Backlog rows are unassigned, use the same schema, and are excluded from the release tally. M2 is In progress; M3, M4, M5 and M8 are Complete.
 
 ### Work
 
 | ID | Work unit | Type | Status | Ready | Deps | Done when / Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| M2 | Persistent errors of the other poll-loop reads | Carry-forward | Open | No | | The two analog input reads report a persistent error once per change as the temperature read does, or the owner records that they need not; the digital input, counter and scan status reads already report once per outage; the priority is low and the fixture is undecided; [detail](#m2---persistent-errors-of-the-other-poll-loop-reads) |
+| M2 | Persistent errors of the other poll-loop reads | Carry-forward | In progress | No | | The two analog input reads print one line that names the channel when a persistent error starts and one when it ends, as the temperature read does, shown by the case `analog-read-error`, which fails on the driver before the change, and on a real E-1608 by the tcmd session; the digital input, counter and scan status reads already report once per outage; [detail](#m2---persistent-errors-of-the-other-poll-loop-reads) |
 | M3 | E-TC array read | Carry-forward | Complete | No | | The E-TC reads its channels with one request per poll and exposes its cold-junction temperatures, calibration table and calibration dates, verified with an E-TC protocol fixture and on a real E-TC; the array read and the calibration records are implemented (commit 250828a) and pass the fixture cases, the two cold-junction records (decided 2026-12-29) are implemented (commit 62287f3) and pass the fixture case (T3, 2026-12-29), the real-E-TC check of the array read, the calibration table and the dates passed on 2a21850 (T6, 2026-12-25), the real-E-TC check of the cold-junction records passed on 767d096 (T8, 2026-12-29); closed 2026-12-29; [detail](#m3---e-tc-array-read) |
 | M4 | Thermocouple settings not sent after a sensor change or an offline start | Carry-forward | Complete | No | | After a channel is set to disabled and back to a thermocouple input, and after an IOC start with the unit off, the driver sends the thermocouple type and open-detect setting to the unit, or the owner records that it need not, verified by reading the type back from the unit; closed 2026-12-28 on the type read back from the real TC-32 (T4, 2026-12-26); the first remedy (the type sent again after the sensor write) is in commit 8729a11, and the second remedy (a template with the asyn record of the port) is in commit 322bc8e and passes its fixture cases; issue #16, closed; [detail](#m4---thermocouple-settings-not-sent-after-a-sensor-change-or-an-offline-start) |
 | M5 | Long power-off of the TC-32 on hardware | Carry-forward | Complete | No | | A power-off of the TC-32 of several hours with the IOC running is observed, with the retry intervals, the process size and the recovery recorded, or the owner records that it need not; closed 2026-12-29 on three 3-hour outages of the TC-32 and one of the E-TC, observed on 2026-12-24 and 2026-12-25 (T1); the 60-second cap stays unverified, because it needs an attempt longer than 6 seconds; [detail](#m5---long-power-off-of-the-tc-32-on-hardware) |
@@ -627,50 +627,65 @@ Backlog rows are unassigned, use the same schema, and are excluded from the rele
 Origin: 84122eb / M2
 Identity History: none
 GitHub Issue: none
-Status: Open
+Status: In progress
 
 ##### Summary
 
-The poll loop of `MultiFunction::pollerThread()` reports a failing read through `reportError()`. The `DIn`, `CIn` and the two scan status reads report only when the previous poll had no error (`if (!prevStatus)`), so they print one line for each outage; the two `AIn` reads call `reportError()` on every poll while a non-connection error persists (`drvMultiFunction.cpp`, read 2026-11-11). The temperature read already reports once per change. The error of an `AIn` read was not reproduced: the TC32 fixture has no analog input, and `tests/E1608.pm` implements the analog input command and inherits the fault injection of `tests/TC32.pm`, but the existing case injects a single end of file on that command, so a fault that keeps failing the read has no case. The guards of the other reads come from the upstream commit e32f3c6 of 2020-11-09.
+The poll loop of `MultiFunction::pollerThread()` reports a failing read through `reportError()`. The `DIn`, `CIn` and the two scan status reads report only when the previous poll had no error (`if (!prevStatus)`), so they print one line for each outage. Before the change of 2026-12-29 the two `AIn` reads called `reportError()` on every poll while a non-connection error persisted (`drvMultiFunction.cpp`, read 2026-11-11); since then they report once per change and channel, as the temperature read does. An input range that the unit does not support makes ULDAQ refuse every read of that channel with `ERR_BAD_RANGE` (13) without a request to the unit, so the error lasts on one channel while the connection and the other channels stay healthy; the same condition works on the fixture and on a real E-1608. The guards of the other reads come from the upstream commit e32f3c6 of 2020-11-09.
 
 ##### Scope
 
-Decide whether the two `AIn` reads report a persistent error once per change as the temperature read does, with which fixture condition, and whether a shared helper replaces the per-read state.
+Let the two `AIn` reads report a persistent error once per change and channel, as the temperature read does, through one function that both use.
 
 Out of scope: the temperature read and connection errors.
 
 ##### Completion Criteria
 
-- The owner decides the priority and scope, and the row is then moved to Not started, Deferred or retired with a dated decision.
+- A persistent error of an analog input read prints one line that names the channel when it starts and one when it ends, shown by a fixture case that fails on the driver before the change and on a real E-1608, and every other case passes.
+- The documents describe the reporting.
+- The owner closes the row with a dated decision.
 
 ##### Dependencies And Decisions
 
 - Decision Date: 2026-11-11. The owner chose to narrow this row to the two `AIn` reads at a low priority, because the other reads already report once per outage.
+- Decision Date: 2026-12-29. The owner chose to make the change, accepted the plan below with its test size, and named the lab E-1608 for T4, with nothing wired to it. The owner gave the go for T4 in the tcmd session.
+- Added while the change was written: a channel that is not read (its type is not a voltage, the E-1608 is in differential mode, or the waveform digitizer runs) starts over, so that an error present afterwards is reported. No case tests this.
+- Limits: the `AIn` read of a USB-TEMP-AI uses the same function and is not tested, because no fixture or unit is available. That a different error on a failing channel is reported again is tested on the temperature read only (`read-error`), through the same function.
+- The criterion of T4 for the inputs 4 to 7 was corrected after the run of the installed driver and before the run of the change: without an input mode record the driver holds differential mode and reads the inputs 0 to 3 only.
 
 ##### Implementation Plan
 
-Plan Status: draft
-Plan Acceptance: none
-Implementation Authorization: none
+Plan Status: accepted
+Plan Acceptance: 2026-12-29, with the test size of T1 to T4
+Implementation Authorization: 2026-12-29
 Superseded Plan Artifacts: none
 
-1. Apply the same once-per-change reporting to the reads the owner selects, with a fixture condition and a counted-lines case for each.
+1. Replace `reportTemperatureStatus()` in `measCompApp/src/drvMultiFunction.cpp` by `reportReadStatus()`, which takes the status of the channel, the vendor call and the label of the line, and use it for the temperature and both `AIn` reads; clear the status at a connection. Verified by T1 and T2.
+2. Add the command `RANGE` to `tests/reconnect_ioc.cpp` and the case `analog-read-error` to `tests/test_reconnect.pl`, with its description and mutation table in `tests/README.md`.
+3. Describe the reporting in `docs/reconnection.md`.
+4. The tcmd session runs T4 with a scratch build.
 
 ##### Test Plan
 
 | Label | Layer | Method | Environment | Expected Result |
 | --- | --- | --- | --- | --- |
-| T1 | Integration | For each selected read, drive a persistent error from the fixture and count the driver's lines. | Common integration environment with a fixture condition for the read | One start line and one end line per read; the driver before the change prints one per poll. |
+| T1 | Integration | Run the case `analog-read-error` on the E-1608 fixture: write an unsupported range to the inputs 0 and 1 for more than 100 polls, set one back, then the other, and reconnect while both fail. Once on the change, once on the driver before it, and once on each of three mutated drivers. | Common integration environment with the E-1608 fixture | One line for each channel at the start, one at each end, and one for each channel after the reconnect, with input 2 valid. The driver before the change and one status shared by all channels fail the first check, no line at the end fails the second, a status kept over a connection fails the last. |
+| T2 | Integration | Run every case once, because the temperature read uses the changed function. | Common integration environment | All 54 cases pass. |
+| T3 | Static | The static checks of `tests/README.md` on the host and on Rocky 8. | Host and the Rocky 8 image | No error and only the expected compile warnings. |
+| T4 | Real unit | On the lab E-1608, with the analog input, device and two test records only: 60 s without a change, an unsupported range on the inputs 0 and 1 for 60 s, input 0 set back, input 1 set back. Once with the installed measComp 4.4.2 and once with the change. | The tcmd laboratory with the real E-1608 | 4.4.2: about two lines per poll. The change: one line for each channel at the start and one at the end, none in the first 60 s. In both: inputs 0 and 1 INVALID while refused, 2 and 3 without alarm, no disconnection. |
 
 ##### Verification Results
 
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| T1 | Not run | Common integration environment | Pending | none |
+| T1 | 2026-12-29T22:27Z-22:28Z | Working tree of `site` on d7dba37 with the change (`drvMultiFunction.cpp` SHA-256 starting 84cbc1d2); EPICS Base 7.0.10, asyn 4.46.0, ULDAQ of the lab tree (uldaq-env 1.2.2-4) | Pass. The change printed 2 lines while the driver before it printed 203 in the same number of polls; it passes every check. The driver before the change and the three copies fail at the planned check; each built source matches its mutated file | Runner output and evidence file of each run |
+| T2 | 2026-12-29T22:28Z-22:41Z | As T1 | Pass: 54 of 54 cases at the first attempt, 1278 checks, 0 failed | Runner output and evidence file of each run |
+| T3 | 2026-12-29T22:41Z | Debian 13 host and `jeonghanlee/rocky8-epics:1.1.0` | Pass: no error, only the expected warnings | Output of the commands |
+| T4 | 2026-12-29T22:33Z-22:37Z (4.4.2) and 22:43Z-22:46Z (the change) | The tcmd laboratory; the real E-1608 with nothing wired to it; measComp 4.4.2 installed in the lab tree, and a scratch build of the tree of T1 (`libmeasComp.so` SHA-256 starting 7690b063, read from the `/proc` maps of the IOC); ULDAQ 1.2.2-4 of the lab tree; no output record loaded | Pass. 4.4.2: no line in the first 60 s, 2374 lines in 1186 polls with two inputs refused, 407 lines in the 20 s with one, and none from the first poll after both were set back. The change: four lines in the whole run, one for each of the inputs 0 and 1 at the start (1179 polls with both refused) and one at the end of each. In both runs the inputs 0 and 1 were INVALID while refused and without alarm afterwards, 2 and 3 had no alarm, 4 to 7 were INVALID because they are not read, no disconnection and no other error line; `LAST_ERROR_MESSAGE` was empty at the end | Results reported by the tcmd session on 2026-12-29, written here |
 
 ##### Closure Evidence
 
-- Not run: the call sites were read on 2026-11-08 and 2026-11-11 only.
+- Not closed.
 
 ##### GitHub Projection
 
