@@ -3,6 +3,7 @@
       {
          "also" : [],
          "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "case" : "temperature-open-detect-bank",
          "id" : "open-detect-unit-to-channels",
          "intended" : [
             "open detection of the records reaches a unit switched on later and all records show it"
@@ -13,6 +14,7 @@
       {
          "also" : [],
          "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "case" : "temperature-open-detect-bank",
          "id" : "open-detect-channel-alone",
          "intended" : [
             "open detection written to one channel changes the unit and all records of the bank"
@@ -23,6 +25,7 @@
       {
          "also" : [],
          "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "case" : "temperature-open-detect-bank",
          "id" : "open-detect-bank-alone",
          "intended" : [
             "open detection written to the bank changes the unit and all records and leaves the other bank"
@@ -33,6 +36,7 @@
       {
          "also" : [],
          "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "case" : "temperature-open-detect-bank",
          "id" : "open-detect-not-confirmed",
          "intended" : [
             "refused open detection write leaves an alarm on its record only"
@@ -43,6 +47,7 @@
       {
          "also" : [],
          "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "case" : "temperature-open-detect-bank",
          "id" : "open-detect-no-loss-alarm",
          "intended" : [
             "bank record shows an alarm during a loss and all records agree with the unit after it"
@@ -53,6 +58,7 @@
       {
          "also" : [],
          "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "case" : "etc-open-detect-bank",
          "id" : "open-detect-bank-not-updated",
          "intended" : [
             "E-TC open detection written at the IOC start is shown by the channel and unit records"
@@ -63,6 +69,7 @@
       {
          "also" : [],
          "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "case" : "etc-open-detect-bank",
          "id" : "open-detect-not-read",
          "intended" : [
             "E-TC unit record alone shows a setting that the unit changed during a loss"
