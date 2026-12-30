@@ -289,7 +289,7 @@ E-TC".
   call over the cold-junction channels, which are the channel numbers offset by
   0x80, so a poll costs one more request. A failed read that is not a lost
   connection makes only these records INVALID and leaves the temperature records
-  alone; it is reported as described under Persistent thermocouple read errors
+  alone; it is reported as described under Persistent input read errors
   below, with one line in the IOC log when it starts and one when it ends, and
   `LAST_ERROR_MESSAGE` names it while it lasts. A lost connection disconnects
   the port.
@@ -363,12 +363,12 @@ channels 0x80 and 0x81, because `ulTInArray()` accepts only the 8 thermocouple
 channels of an E-TC. Each call sends one request, whose answer holds both
 values. When a call fails without a lost connection, the read ends
 there, both records become INVALID and the temperature records are not
-affected; the failure is reported as described under Persistent thermocouple
-read errors below, with one line in the IOC log when it starts and one when it
+affected; the failure is reported as described under Persistent input read
+errors below, with one line in the IOC log when it starts and one when it
 ends. A lost connection disconnects the port. The records are in place when
 `caget <prefix>UnitColdJunction0` returns a temperature.
 
-## Persistent thermocouple read errors
+## Persistent input read errors
 
 When a thermocouple channel keeps returning the same error, as a TC32 channel
 outside its common-mode input range does on every read, the driver prints one
@@ -380,9 +380,17 @@ with its last value for as long as the error lasts. `LAST_ERROR_MESSAGE`
 names the latest failure; a channel that recovers while another still fails
 does not replace it, and it clears once every channel reads normally. A
 reconnect starts the channel state over, so an error that is still present is
-reported once more. Only the thermocouple read is reported this way: the
-digital, counter, analog input and scan status reads of the poll loop still
-print their error on every poll.
+reported once more.
+
+An analog input channel is reported by the same rules, for example one whose
+input range the device does not support, which ULDAQ refuses on every read. Its
+lines name the channel by its asyn address: `Calling AIn channel 3, err=13
+Invalid range` when the error starts and `Analog input channel 3 read returned
+to normal` when it ends. A channel that is not read, because its type is not a
+voltage, because the E-1608 is in differential mode or because the waveform
+digitizer runs, starts over in the same way. The digital input, counter and scan
+status reads print one line only when the poll before had no error of any read,
+so their error is not printed while another read keeps failing.
 
 ## Linux vendor dependency
 
@@ -453,6 +461,10 @@ The read-error case switches a common-mode condition on for two channels of a
 TC32 and counts the driver's lines, checks the records and
 `LAST_ERROR_MESSAGE`, a different error on a failing channel, a reconnect while
 the condition lasts, and the return to normal of each channel.
+The analog-read-error case gives two analog inputs of an E-1608 a range that the
+unit does not support and checks the same for them: one line for each channel at
+the start and at the end of the error, a third input that stays valid, and the
+report after a reconnect.
 The temperature-array case reads a TC32 fixture with all channels at one scale
 and with three runs of scales, counts the temperature requests of each poll,
 and checks the scale of each channel, the timestamp of the records, an open, a

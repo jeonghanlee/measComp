@@ -482,6 +482,8 @@ int main(int argc, char **argv)
             readEnums(value, parameter, record);
         else if (std::sscanf(command, "WRITESET %63s %d", parameter, &value) == 2)
             std::printf("RESULT %d\n", writeSetting(parameter, value));
+        else if (std::sscanf(command, "RANGE %d %u", &value, &mask) == 2)
+            std::printf("RESULT %d\n", writeSetting("ANALOG_IN_RANGE", static_cast<int>(mask), value));
         else if (std::sscanf(command, "READSET %63s", parameter) == 1)
             readSetting(parameter, 0);
         else if (std::sscanf(command, "STRING %63s", record) == 1)

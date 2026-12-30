@@ -431,6 +431,37 @@ command from its root. It must fail `read error reported once per channel`,
 because that driver prints an error line on every poll for every failing
 channel, hundreds of lines in the window instead of two.
 
+## Analog input read error case
+
+`analog-read-error` runs a healthy E-1608 and writes an input range that the
+unit does not support (value 15, 20 V) to the parameter `ANALOG_IN_RANGE` of the
+analog inputs 0 and 1 with the command `RANGE` of the test IOC; the range records
+offer only supported ranges. ULDAQ refuses every read of such a channel with
+error 13 without a request to the unit, so the error lasts while the connection
+and input 2 stay healthy. During more than 100 polls, counted by the requests for
+input 2, the driver must print one line for each of the two channels and both
+records must be INVALID. When input 0 gets its range back, one line must report
+its return to normal while input 1 still fails and `LAST_ERROR_MESSAGE` still
+names it; when input 1 follows, one more line must appear and the message must
+clear. With both ranges unsupported again, an EOF and a reconnect must produce
+one line for each channel. The message check of the last recovery has no negative
+control here; `read-error` covers the same code. The read of a USB-TEMP-AI, which
+uses the same function, is not tested, because no fixture exists for it.
+
+Run it after a change of the analog input read or of `reportReadStatus()`. Enter
+the namespace shell and create the addresses as in the first section of this
+file before the block, because its last line leaves that shell; the case needs
+the analog template:
+
+```bash
+export TEMPLATE="$PWD/measCompApp/Db/measCompAnalogIn.template"
+export IOC="$BUILD/reconnect-ioc"
+export DBD="$BUILD/reconnect.dbd"
+export RUNNER="$PWD/tests/test_reconnect.pl"
+timeout 120s perl "$RUNNER" --case analog-read-error "$IOC" "$DBD" "$TEMPLATE" "$BUILD/analog-read-error.log"
+exit
+```
+
 ## Temperature array case
 
 `temperature-array` runs a healthy TC32 and counts the temperature requests
@@ -754,6 +785,9 @@ driver defect.
 | `read-error-ignores-code-change` | Compare only whether the status is zero, not its value, when deciding to report a channel | `a different error on a failing channel is reported again` in `read-error` |
 | `read-error-keeps-state` | Do not clear the per-channel read status when the port connects | `read error reported again once per channel after reconnect` in `read-error` |
 | `read-error-end-sets-message` | Set `LAST_ERROR_MESSAGE` when a channel returns to normal | `LAST_ERROR_MESSAGE keeps naming the failing channel` in `read-error` |
+| `analog-shared-status` | Keep the read status of all analog inputs in one place instead of one for each channel | `analog read error reported once per channel beside a valid channel` in `analog-read-error` |
+| `analog-no-end-line` | Print no line in `reportReadStatus()` when a channel returns to normal | `first analog channel reports its return to normal once while the other still fails` in `analog-read-error` |
+| `analog-keeps-state` | Do not clear the read status of the analog inputs when the port connects | `analog read error reported again once per channel after a reconnect` in `analog-read-error` |
 | `tin-per-channel` | End a run of channels at every channel, so each channel is read by its own `ulTInArray()` call | `temperature array one request per poll` in `temperature-array` |
 | `tin-single-scale` | Ignore the scale of the following channels when forming a run | `temperature array one request per scale run` in `temperature-array` |
 | `tin-no-timestamp` | Omit `updateTimeStamp()` after the reads | `temperature array timestamp is the time of the poll` in `temperature-array` |

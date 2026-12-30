@@ -47,7 +47,7 @@ my %CASES = map { $_ => 1 } qw(reconnect digital-word digital-control digital-po
     temperature-first-start-on temperature-first-start-on-reapply temperature-first-start-off-reapply
     temperature-first-start-default
     temperature-calibration-reported etc-calibration-reported etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle
-    etc-cold-junction poll-time-status temperature-type-refused temperature-type-retry);
+    etc-cold-junction analog-read-error poll-time-status temperature-type-refused temperature-type-retry);
 my $SENSOR_DISABLED = 1073741824;
 my $SENSOR_THERMOCOUPLE = 2;
 my $TC_TYPE_K = 2;
@@ -74,6 +74,13 @@ my $READ_ERROR_WINDOW = 8;
 my $READ_ERROR_POLLS = 100;
 my $READ_ERROR_CODE = 107;
 my $READ_ERROR_SETTLE = 1;
+my $ANALOG_IN_COMMAND = 0x10;
+my $ANALOG_HEALTHY = 2;
+my $ANALOG_REFUSED_CODE = 13;
+my $ANALOG_SETTLE_POLLS = 10;
+my $ANALOG_POLL_TIMEOUT = 40;
+my $RANGE_UNSUPPORTED = 15;
+my $RANGE_10V = 1;
 my $ARRAY_WINDOW = 3;
 my $ARRAY_SETTLE = 1;
 my $ARRAY_MIN_POLLS = 20;
@@ -2230,6 +2237,108 @@ sub exercise_etc_cold_junction {
     return;
 }
 
+# Number of polls since a position in the fixture traffic, counted by the reads of one analog input that
+# keeps a supported range; the library sends no request for an input whose range it refuses. A
+# request numbers the differential channels from 8.
+sub analog_polls {
+    my ($device, $from, $address) = @_;
+    return scalar grep {
+        my $request = $device->{traffic}[$_];
+        $request->{command} == $ANALOG_IN_COMMAND && (unpack('C', pack('H*', $request->{payload})) & 7) == $address;
+    } $from .. $#{$device->{traffic}};
+}
+
+sub wait_analog_polls {
+    my ($run, $count) = @_;
+    my $device = $run->{device};
+    my $from = @{$device->{traffic}};
+    wait_condition($run, sub { analog_polls($device, $from, $ANALOG_HEALTHY) > $count; }, $ANALOG_POLL_TIMEOUT)
+        or die "analog polls deadline exceeded\n";
+    return;
+}
+
+sub set_ranges {
+    my ($run, $range, @addresses) = @_;
+    for my $address (@addresses) {
+        my $result = command($run, "RANGE $address $range");
+        die "range of analog input $address: $result\n" unless $result eq 'RESULT 0';
+    }
+    return;
+}
+
+# The channels that the driver's lines of refused analog reads, or of their return to normal, name.
+sub refused_channels { return join ',', map { /Calling AIn channel (\d+), err=$ANALOG_REFUSED_CODE\b/ ? $1 : () } @_; }
+sub normal_channels { return join ',', map { /Analog input channel (\d+) read returned to normal/ ? $1 : () } @_; }
+
+sub exercise_analog_read_error {
+    my ($run) = @_;
+    my $device = $run->{device};
+    my ($first, $second) = (0, 1);
+    read_prefix($run, 'READY', 15);
+    wait_connected($run, 1);
+    $device->{analog_raw} = {$first => 10000, $second => 20000, $ANALOG_HEALTHY => 30000};
+    configure_analog($run);
+    wait_analog($run, $first, 10000);
+    wait_analog($run, $second, 20000);
+
+    my $mark = scalar @{$run->{driver_lines}};
+    set_ranges($run, $RANGE_UNSUPPORTED, $first, $second);
+    wait_analog_polls($run, $READ_ERROR_POLLS);
+    my @lines = driver_lines_since($run, $mark);
+    my $healthy = wait_analog($run, $ANALOG_HEALTHY, 30000, undef, 1);
+    my @failed = map { analog_snapshot($run, $_) } $first, $second;
+    my $connected = command($run, 'CONNECTED', 'CONNECTED');
+    check($run, 'analog read error reported once per channel beside a valid channel',
+        @lines == 2 && refused_channels(@lines) eq "$first,$second" && !grep({ $_->{severity} != 3 } @failed)
+        && $healthy->{severity} == 0 && $connected eq 'CONNECTED 1',
+        {count => scalar(@lines), lines => [@lines[0 .. ($#lines < 3 ? $#lines : 3)]], failed => \@failed,
+         healthy => $healthy, connected => $connected});
+
+    # Each wait for more polls ends on the number of polls, so a line that comes too often has been printed.
+    $mark = scalar @{$run->{driver_lines}};
+    $device->{analog_raw}{$first} = 11000;
+    set_ranges($run, $RANGE_10V, $first);
+    my $recovered = wait_analog($run, $first, 11000);
+    wait_analog_polls($run, $ANALOG_SETTLE_POLLS);
+    @lines = driver_lines_since($run, $mark);
+    my $message = last_message($run);
+    my $still = analog_snapshot($run, $second);
+    check($run, 'first analog channel reports its return to normal once while the other still fails',
+        @lines == 1 && normal_channels(@lines) eq $first && $still->{severity} == 3
+        && $message->{text} =~ /Calling AIn channel $second/, {lines => \@lines, message => $message, other => $still});
+
+    $device->{analog_raw}{$second} = 21000;
+    set_ranges($run, $RANGE_10V, $second);
+    wait_analog($run, $second, 21000);
+    wait_analog_polls($run, $ANALOG_SETTLE_POLLS);
+    my @all = grep { /returned to normal/ && !/Device returned/ } driver_lines_since($run, $mark);
+    $message = last_message($run);
+    check($run, 'both analog channels report their return to normal once and the message clears',
+        normal_channels(@all) eq "$first,$second" && $message->{status} == 0 && $message->{text} eq '',
+        {lines => \@all, message => $message});
+
+    # A reconnect while both channels fail starts their state over. The loss itself has another error code.
+    $mark = scalar @{$run->{driver_lines}};
+    set_ranges($run, $RANGE_UNSUPPORTED, $first, $second);
+    wait_analog_polls($run, $ANALOG_SETTLE_POLLS);
+    die "analog reads were not refused before the reconnect\n"
+        unless refused_channels(driver_lines_since($run, $mark)) eq "$first,$second";
+    $mark = scalar @{$run->{driver_lines}};
+    $device->{fault} = [$ANALOG_IN_COMMAND, 'eof'];
+    wait_connected($run, 0);
+    $device->{online} = 1;
+    wait_connected($run, 1);
+    wait_analog_polls($run, $ANALOG_SETTLE_POLLS);
+    @lines = driver_lines_since($run, $mark);
+    check($run, 'analog read error reported again once per channel after a reconnect',
+        refused_channels(@lines) eq "$first,$second", \@lines);
+    check($run, 'analog read error fixture commands supported', !@{$device->{errors}}, $device->{errors});
+    print {$run->{input}} "QUIT\n" or die "IOC input write: $!\n";
+    wait_exit($run, $EXIT_TIMEOUT) or die "IOC exit deadline exceeded\n";
+    check($run, 'analog read error IOC exits normally', $run->{ioc_exit} == 0, $run->{ioc_exit});
+    return;
+}
+
 sub exercise_diagnostics {
     my ($run) = @_;
     my $device = $run->{device};
@@ -2714,6 +2823,11 @@ sub main {
             $run->{device}{online} = 1 if $case eq 'temperature-reapply-cycle';
             $run->{reapply} = 1;
         }
+        elsif ($case eq q(analog-read-error)) {
+            $run->{device} = E1608->new();
+            $run->{device}{online} = 1;
+            ($run->{model}, $run->{startup}) = (q(e1608), q(bounds-online));
+        }
         elsif ($case eq q(poll-time-status)) {
             $run->{device} = TC32->new();
             $run->{device}{online} = 1;
@@ -2738,6 +2852,7 @@ sub main {
         elsif ($case =~ /\Atemperature-write-count-/) { exercise_write_count($run); }
         elsif ($case =~ /\Atemperature-first-start-/) { exercise_first_start($run); }
         elsif ($case =~ /\Atemperature-cold-start/) { exercise_cold_start($run); }
+        elsif ($case eq q(analog-read-error)) { exercise_analog_read_error($run); }
         elsif ($case eq q(poll-time-status)) { exercise_poll_time($run); }
         elsif ($case eq q(etc-connect)) { exercise_etc_connect($run); }
         elsif ($case eq q(etc-sensor)) { exercise_etc_sensor($run); }
@@ -2795,7 +2910,7 @@ Print usage and exit successfully.
 
 =item --case NAME
 
-Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, temperature-cold-start-reapply, temperature-cold-start-online, temperature-cold-start-values, temperature-write-count-on, temperature-write-count-off, temperature-first-start-on, temperature-first-start-on-reapply, temperature-first-start-off-reapply, temperature-first-start-default, temperature-calibration-reported, etc-calibration-reported, etc-connect, etc-sensor, etc-reapply-offline, etc-calibration, etc-calibration-cycle, etc-cold-junction, poll-time-status, temperature-type-refused or temperature-type-retry. Each invocation creates a fresh IOC and its external fixtures.
+Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, temperature-cold-start-reapply, temperature-cold-start-online, temperature-cold-start-values, temperature-write-count-on, temperature-write-count-off, temperature-first-start-on, temperature-first-start-on-reapply, temperature-first-start-off-reapply, temperature-first-start-default, temperature-calibration-reported, etc-calibration-reported, etc-connect, etc-sensor, etc-reapply-offline, etc-calibration, etc-calibration-cycle, etc-cold-junction, analog-read-error, poll-time-status, temperature-type-refused or temperature-type-retry. Each invocation creates a fresh IOC and its external fixtures.
 
 Enum cases compare all record enum states with public driver reads and model-specific expected values, write every supported selection through the record, and check RVAL, SDEF, asynchronous completion, alarm severity and public driver readback. They repeat two transport failures and reconnects. The init case holds the real IOC after record initialization, enables device responses, proves connection while interruptAccept is zero, and resumes IOC initialization.
 
@@ -2818,6 +2933,8 @@ The temperature-sensor case writes thermocouple type K to channel 0 of a network
 The temperature-reapply-offline case starts the IOC with a network TC32 off, sets the type and open detection records of the 32 channels while the port is disconnected, requires the records to keep their values, switches the device on and requires each channel to hold the type of its record and bank 0 the open detection of its records at the first connection, with bank 32 and the channels 32 to 63 unchanged. The temperature-reapply-cycle case writes the same records to a connected device, makes the device lose its configuration and reconnect, and requires the types and the open detection to be restored and no type write after the reconnect to disagree with the records. Both load the asyn record of the port and measCompTemperatureInReconnect.template for the 32 channels, which the test IOC does only when the case asks for it.
 
 The etc-connect, etc-sensor and etc-reapply-offline cases run the same IOC against the ETC fixture, an E-TC with 8 thermocouple channels. The test IOC loads the temperature records of the 8 channels when RECONNECT_ETC is set in its environment, which the test script does for these cases. etc-connect starts with the unit off, switches it on, and requires the 8 temperature records to show the fixture value with severity 0, one temperature request that covers all 8 channels, an open channel that reads -9999 and stays valid beside a disabled channel that reads -11111 with the other channels unchanged, and no unsupported fixture command. etc-sensor does for channel 0 of the E-TC what temperature-sensor does for a TC32 and requires the other 7 channels to keep type J. etc-reapply-offline does for the 8 channels what temperature-reapply-offline does for 32: it loads measCompTemperatureInReconnect.template and requires the types and the open detection of the unit at the first connection. The test IOC also loads measCompTemperatureCalibration.template with the record name Unit for the E-TC cases. etc-calibration reads the calibration table and both dates at the first connection, writes the Field state through the record beside a disabled open detection and requires the calibration bit to be set with the open detection bit unchanged, then writes the Factory state and requires the calibration bit to be cleared with the open detection bit unchanged, which fails with a ULDAQ library built before uldaq-env commit df3beb4. etc-calibration-cycle starts with the unit off, writes the Field state, lets the unit lose its configuration and change both dates in a reconnection, and requires the table to be written back and the dates to be read again. etc-cold-junction gives the two cold-junction values of the unit different values and requires each of the records UnitColdJunction0 and UnitColdJunction1 to show its own, two cold-junction requests in every poll, a failed read that ends after its first request and marks both records but no temperature, the recovery of both, and a connection lost at a cold-junction request that disconnects the port without a cold-junction error.
+
+The analog-read-error case gives two analog inputs of an E-1608 an input range that the unit does not support, so that the vendor library refuses every read of them while the connection stays, and requires one error line for each channel during 100 polls beside a third channel that stays valid, one line for the first channel that is set back while the other still fails, one line for the other and an empty LAST_ERROR_MESSAGE when both are back, and one line for each channel after a reconnect during the failure.
 
 The poll-time-status case loads measCompDevice.template through RECONNECT_DEVICE and reads TEST:PollTimeMS of a network TC32. It requires the record to be valid with a value while the unit is connected, INVALID while the unit is disconnected after an EOF, valid with a time stamp later than the moment the unit returns, and valid while a digital input read fails with the bad-size fault kept armed and the port stays connected. The disconnection and the read error are confirmed from the temperature and digital input records before the poll time record is judged.
 

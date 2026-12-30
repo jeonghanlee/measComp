@@ -783,6 +783,7 @@ private:
   int savedRejectFreq_[MAX_SIGNALS];
   int savedCalTable_[MAX_SIGNALS];
   int tempReadStatus_[MAX_SIGNALS];
+  int analogReadStatus_[MAX_SIGNALS];
   int coldJunctionStatus_;
   int initializeDevice();
   int restoreTemperatureConfig();
@@ -871,7 +872,7 @@ private:
   int setOpenThermocoupleDetect(int addr, int value);
   int setBankConfig(int addr, int function, int value);
   int reportError(int err, const char *functionName, const char *message);
-  void reportTemperatureStatus(int channel, int status);
+  void reportReadStatus(int *pLastStatus, int channel, int status, const char *call, const char *label);
   void reportColdJunctionStatus(int status);
   #ifdef linux
   int readTemperatureRuns(int *pInputStatus);
@@ -920,7 +921,7 @@ MultiFunction::MultiFunction(const char *portName, const char *uniqueID, int max
   reconnectDelay_ = RECONNECT_DELAY;
   failedConnectAttempts_ = 0;
   connectAllowed_ = false;
-  for (int channel=0; channel<MAX_SIGNALS; channel++) tempReadStatus_[channel] = 0;
+  for (int channel=0; channel<MAX_SIGNALS; channel++) tempReadStatus_[channel] = analogReadStatus_[channel] = 0;
   boardType_ = boardFamily_ = 0;
   boardName_[0] = '\0';
   pBoardEnums_ = 0;
@@ -1622,7 +1623,7 @@ asynStatus MultiFunction::connect(asynUser *pasynUser)
     failedConnectAttempts_ = 0;
     enumCallbacksPending_ = true;
     for (int i=0; i<MAX_IO_PORTS; i++) forceCallback_[i] = 1;
-    for (int i=0; i<MAX_SIGNALS; i++) tempReadStatus_[i] = 0;
+    for (int i=0; i<MAX_SIGNALS; i++) tempReadStatus_[i] = analogReadStatus_[i] = 0;
     coldJunctionStatus_ = 0;
     ULMutex.unlock();
     setStringParam(lastErrorMessage_, "");
@@ -1721,23 +1722,24 @@ int  MultiFunction::reportError(int err, const char *functionName, const char *m
   return err;
 }
 
-// Reports the read status of a thermocouple channel only when it differs from the previous poll, so a
-// persistent error produces one line when it starts and one when it ends.  A new failure status goes
-// through reportError(), which names the channel and sets LAST_ERROR_MESSAGE; the return to normal is
-// one error-level line that leaves LAST_ERROR_MESSAGE to the failures still present.
-void MultiFunction::reportTemperatureStatus(int channel, int status)
+// Reports the read status of a thermocouple or analog input channel only when it differs from the
+// previous poll, whose status *pLastStatus holds, so a persistent error produces one line when it starts
+// and one when it ends.  A new failure status goes through reportError(), which names the vendor call and
+// the channel and sets LAST_ERROR_MESSAGE; the return to normal is one error-level line that starts with
+// the label and leaves LAST_ERROR_MESSAGE to the failures still present.
+void MultiFunction::reportReadStatus(int *pLastStatus, int channel, int status, const char *call, const char *label)
 {
   static const char *functionName = "pollerThread";
-  if (status == tempReadStatus_[channel]) return;
-  tempReadStatus_[channel] = status;
+  if (status == *pLastStatus) return;
+  *pLastStatus = status;
   if (status) {
     char message[64];
-    epicsSnprintf(message, sizeof(message), "Calling TIn channel %d", channel);
+    epicsSnprintf(message, sizeof(message), "Calling %s channel %d", call, channel);
     reportError(status, functionName, message);
   } else {
     ULMutex.lock();
     asynPrint(pasynUserSelf, ASYN_TRACE_ERROR,
-      "%s::%s Channel %d read returned to normal\n", driverName, functionName, channel);
+      "%s::%s %s %d read returned to normal\n", driverName, functionName, label, channel);
     ULMutex.unlock();
   }
 }
@@ -1855,7 +1857,7 @@ int MultiFunction::readTemperatureRuns(int *pInputStatus)
       if (channelStatus) {
         *pInputStatus = channelStatus;
         setParamStatus(c, temperatureInValue_, asynError);
-        reportTemperatureStatus(c, channelStatus);
+        reportReadStatus(&tempReadStatus_[c], c, channelStatus, "TIn", "Channel");
         if (isConnectionError(channelStatus)) return channelStatus;
         continue;
       }
@@ -1864,7 +1866,7 @@ int MultiFunction::readTemperatureRuns(int *pInputStatus)
       // This can only be done by setting the value once to a different value, then the correct value
       setDoubleParam(c, temperatureInValue_, value+1);
       setDoubleParam(c, temperatureInValue_, value);
-      reportTemperatureStatus(c, 0);
+      reportReadStatus(&tempReadStatus_[c], c, 0, "TIn", "Channel");
       reportError(0, functionName, "Calling TIn");
     }
     channel = last + 1;
@@ -3352,6 +3354,8 @@ void MultiFunction::pollerThread()
     }
 
     if (waveDigRunning_) {
+      // The analog inputs are not read while the digitizer runs, so an error that is present afterwards is new.
+      for (i=0; i<numAnalogIn_; i++) analogReadStatus_[i] = 0;
       // Poll the status of the waveform digitizer input
       #ifdef _WIN32
         status = cbGetIOStatus(boardNum_, &aiStatus, &aiCount, &aiIndex, AIFUNCTION);
@@ -3409,7 +3413,10 @@ void MultiFunction::pollerThread()
       getIntegerParam(0, analogInMode_, &mode);
       for (i=0; i<numAnalogIn_; i++) {
         getIntegerParam(i, voltageInRange_, &range);
-        if ((boardType_ == E_1608) && (mode == DIFFERENTIAL) && (i>3)) break;
+        if ((boardType_ == E_1608) && (mode == DIFFERENTIAL) && (i>3)) {
+          analogReadStatus_[i] = 0;
+          continue;
+        }
         if (boardType_ == USB_TEMP_AI) {
           // USB_TEMP_AI reads voltage as floating point
           #ifdef _WIN32
@@ -3422,7 +3429,7 @@ void MultiFunction::pollerThread()
             // On Linux the address needs to be 4 larger
             status = ulAIn(daqDeviceHandle_, i+4, aiInputMode_, ulRange, AIN_FF_DEFAULT, &tempValue);
           #endif
-          reportError(status, functionName, "Calling AIn");
+          reportReadStatus(&analogReadStatus_[i], i, status, "AIn", "Analog input channel");
           if (status) {
             inputStatus = status;
             setParamStatus(i, voltageInValue_, asynError);
@@ -3439,7 +3446,10 @@ void MultiFunction::pollerThread()
           // Models other than USB_TEMP_AI read voltage as integer
           getIntegerParam(i, analogInRange_, &range);
           getIntegerParam(i, analogInType_, &type);
-          if (type != AI_CHAN_TYPE_VOLTAGE) continue;
+          if (type != AI_CHAN_TYPE_VOLTAGE) {
+            analogReadStatus_[i] = 0;
+            continue;
+          }
           #ifdef _WIN32
             if (ADCResolution_ <= 16) {
               epicsUInt16 shortVal;
@@ -3457,12 +3467,12 @@ void MultiFunction::pollerThread()
             status = ulAIn(daqDeviceHandle_, i, aiInputMode_, ulRange, AIN_FF_NOSCALEDATA, &data);
             value = (epicsInt32) data;
           #endif
+          reportReadStatus(&analogReadStatus_[i], i, status, "AIn", "Analog input channel");
           // We want to force a callback, even if the value is the same.
           // This can only be done by setting the value once to a different value, then the correct value
           if (status) {
             inputStatus = status;
             setParamStatus(i, analogInValue_, asynError);
-            reportError(status, functionName, "Calling AIn");
             if (isConnectionError(status)) goto error;
             continue;
           }
@@ -3532,7 +3542,7 @@ void MultiFunction::pollerThread()
         if (status) {
           inputStatus = status;
           setParamStatus(i, temperatureInValue_, asynError);
-          reportTemperatureStatus(i, status);
+          reportReadStatus(&tempReadStatus_[i], i, status, "TIn", "Channel");
           if (isConnectionError(status)) goto error;
           continue;
         }
@@ -3542,7 +3552,7 @@ void MultiFunction::pollerThread()
         // This can only be done by setting the value once to a different value, then the correct value
         setDoubleParam(i, temperatureInValue_, tempValue+1);
         setDoubleParam(i, temperatureInValue_, tempValue);
-        reportTemperatureStatus(i, 0);
+        reportReadStatus(&tempReadStatus_[i], i, 0, "TIn", "Channel");
         reportError(status, functionName, "Calling TIn");
 
       } // for on channels
