@@ -1,0 +1,457 @@
+diff --git a/measCompApp/Db/measCompTemperatureBank.template b/measCompApp/Db/measCompTemperatureBank.template
+index fa33c46..410b6d8 100644
+--- a/measCompApp/Db/measCompTemperatureBank.template
++++ b/measCompApp/Db/measCompTemperatureBank.template
+@@ -1,10 +1,11 @@
+ # Settings and calibration dates of one channel bank of a network TC32: the mains rejection frequency,
+-# the calibration table, and the factory and field calibration dates. Load this template with the macros
+-# P, R (the bank record name, for example Bank0), PORT and ADDR (0 for the base bank, 32 for the
+-# expansion bank). The states of the two settings carry the values of the ULDAQ enumerators, 1 and 2.
+-# The settings have no PINI, so an IOC start does not write them to the device. The driver restores the
+-# last value written after a reconnect and publishes the value the device reports after each
+-# connection; the records show an alarm until a connection has published it.
++# the calibration table, the open thermocouple detection, and the factory and field calibration dates.
++# Load this template with the macros P, R (the bank record name, for example Bank0), PORT and ADDR (0 for
++# the base bank, 32 for the expansion bank). The states of the rejection frequency and the calibration
++# table carry the values of the ULDAQ enumerators, 1 and 2. The settings have no PINI, so an IOC start does
++# not write them to the device. After a reconnect the driver restores the last value written to these two.
++# After each connection it publishes the value the device reports for every setting; the records show an
++# alarm until then.
+ record(mbbo,"$(P)$(R)RejectFreq")
+ {
+     field(DTYP, "asynInt32")
+@@ -27,6 +28,18 @@ record(mbbo,"$(P)$(R)CalTable")
+     info(asyn:READBACK, "1")
+ }
+ 
++# Open thermocouple detection of the whole bank. It shows what the device holds, and a write also changes the
++# OpenTCDetect record of every channel of the bank. The driver does not write it at a connection; the channel
++# records do, when measCompTemperatureInReconnect.template is loaded.
++record(bo,"$(P)$(R)OpenTCDetect")
++{
++    field(DTYP, "asynInt32")
++    field(OUT,  "@asyn($(PORT),$(ADDR))OPEN_DETECT_BANK")
++    field(ZNAM, "Disable")
++    field(ONAM, "Enable")
++    info(asyn:READBACK, "1")
++}
++
+ record(stringin,"$(P)$(R)CalDateFactory")
+ {
+     field(SCAN, "I/O Intr")
+diff --git a/measCompApp/Db/measCompTemperatureCalibration.template b/measCompApp/Db/measCompTemperatureCalibration.template
+index feccc9f..920af59 100644
+--- a/measCompApp/Db/measCompTemperatureCalibration.template
++++ b/measCompApp/Db/measCompTemperatureCalibration.template
+@@ -1,9 +1,9 @@
+-# Calibration table and calibration dates of an E-TC, which has one table for the whole unit and no mains
+-# rejection frequency. Load this template with the macros P, R (the record name, for example Unit), PORT
+-# and ADDR (0). The states of the table setting carry the values of the ULDAQ enumerators, 1 and 2.
+-# The setting has no PINI, so an IOC start does not write it to the device. The driver restores the
+-# last value written after a reconnect and publishes the value the device reports after each
+-# connection; the record shows an alarm until a connection has published it.
++# Calibration table, open thermocouple detection and calibration dates of an E-TC, which has one table and
++# one detection setting for the whole unit and no mains rejection frequency. Load this template with the
++# macros P, R (the record name, for example Unit), PORT and ADDR (0). The states of the table setting carry
++# the values of the ULDAQ enumerators, 1 and 2. The settings have no PINI, so an IOC start does not write
++# them to the device. After a reconnect the driver restores the last calibration table written. After each
++# connection it publishes the value the device reports for both settings; the records show an alarm until then.
+ # Writing the Factory state needs a ULDAQ library built from uldaq-env commit df3beb4 or later. An earlier
+ # library clears the open detection bit of the measurement byte instead of the calibration bit, so the
+ # table stays at Field and open detection is switched on.
+@@ -18,6 +18,18 @@ record(mbbo,"$(P)$(R)CalTable")
+     info(asyn:READBACK, "1")
+ }
+ 
++# Open thermocouple detection of the whole unit. It shows what the device holds, and a write also changes the
++# OpenTCDetect record of every channel of the unit. The driver does not write it at a connection; the channel
++# records do, when measCompTemperatureInReconnect.template is loaded.
++record(bo,"$(P)$(R)OpenTCDetect")
++{
++    field(DTYP, "asynInt32")
++    field(OUT,  "@asyn($(PORT),$(ADDR))OPEN_DETECT_BANK")
++    field(ZNAM, "Disable")
++    field(ONAM, "Enable")
++    info(asyn:READBACK, "1")
++}
++
+ record(stringin,"$(P)$(R)CalDateFactory")
+ {
+     field(SCAN, "I/O Intr")
+diff --git a/measCompApp/Db/measCompTemperatureIn.template b/measCompApp/Db/measCompTemperatureIn.template
+index 9105d65..4efe8e8 100644
+--- a/measCompApp/Db/measCompTemperatureIn.template
++++ b/measCompApp/Db/measCompTemperatureIn.template
+@@ -77,5 +77,6 @@ record(bo,"$(P)$(R)OpenTCDetect")
+     field(OUT,  "@asyn($(PORT),$(ADDR))THERMOCOUPLE_OPEN_DETECT")
+     field(ZNAM, "Disable")
+     field(ONAM, "Enable")
++    info(asyn:READBACK, "1")
+ }
+ 
+diff --git a/measCompApp/src/drvMultiFunction.cpp b/measCompApp/src/drvMultiFunction.cpp
+index 9e2e43a..210749f 100755
+--- a/measCompApp/src/drvMultiFunction.cpp
++++ b/measCompApp/src/drvMultiFunction.cpp
+@@ -165,6 +165,7 @@ typedef enum {
+ #define coldJunctionValueString   "COLD_JUNCTION_VALUE"
+ #define rejectFrequencyString     "REJECT_FREQUENCY"
+ #define calTableTypeString        "CAL_TABLE_TYPE"
++#define openDetectBankString      "OPEN_DETECT_BANK"
+ #define calDateFactoryString      "CAL_DATE_FACTORY"
+ #define calDateFieldString        "CAL_DATE_FIELD"
+ // The cold-junction channels are the thermocouple channel numbers offset by this value.
+@@ -693,6 +694,7 @@ protected:
+   int coldJunctionValue_;
+   int rejectFrequency_;
+   int calTableType_;
++  int openDetectBank_;
+   int calDateFactory_;
+   int calDateField_;
+ 
+@@ -871,6 +873,8 @@ private:
+   int defineWaveform(int channel);
+   int setOpenThermocoupleDetect(int addr, int value);
+   int setBankConfig(int addr, int function, int value);
++  bool openDetectIsPerBank();
++  int setBankOpenDetect(int addr, int value);
+   int reportError(int err, const char *functionName, const char *message);
+   void reportReadStatus(int *pLastStatus, int channel, int status, const char *call, const char *label);
+   void reportColdJunctionStatus(int status);
+@@ -988,6 +992,7 @@ MultiFunction::MultiFunction(const char *portName, const char *uniqueID, int max
+   createParam(coldJunctionValueString,       asynParamFloat64, &coldJunctionValue_);
+   createParam(rejectFrequencyString,           asynParamInt32, &rejectFrequency_);
+   createParam(calTableTypeString,              asynParamInt32, &calTableType_);
++  createParam(openDetectBankString,            asynParamInt32, &openDetectBank_);
+   createParam(calDateFactoryString,            asynParamOctet, &calDateFactory_);
+   createParam(calDateFieldString,              asynParamOctet, &calDateField_);
+ 
+@@ -1078,6 +1083,7 @@ MultiFunction::MultiFunction(const char *portName, const char *uniqueID, int max
+     // and the factory table, until a connection publishes what the device reports.
+     setIntegerParam(i, rejectFrequency_, 1);
+     setIntegerParam(i, calTableType_, 1);
++    setIntegerParam(i, openDetectBank_, 0);
+     setStringParam(i, calDateFactory_, "");
+     setStringParam(i, calDateField_, "");
+     setDoubleParam(i, voltageInValue_, epicsNAN);
+@@ -1480,13 +1486,14 @@ void MultiFunction::setInputStatus(asynStatus status)
+   }
+ }
+ 
+-// Marks the mains rejection frequency and the calibration table of every channel bank as not connected,
+-// so that their records show an alarm until a connection publishes what the device reports.
++// Marks the mains rejection frequency, the calibration table and the open detection of every channel bank
++// as not connected, so that their records show an alarm until a connection publishes what the device reports.
+ void MultiFunction::setBankSettingStatus(asynStatus status)
+ {
+   for (int addr=0; addr<MAX_SIGNALS; addr++) {
+     setParamStatus(addr, rejectFrequency_, status);
+     setParamStatus(addr, calTableType_, status);
++    setParamStatus(addr, openDetectBank_, status);
+   }
+ }
+ 
+@@ -1552,6 +1559,12 @@ int MultiFunction::readTemperatureBankInfo()
+     if (status) break;
+     setIntegerParam(addr, calTableType_, (int)value);
+     setParamStatus(addr, calTableType_, asynSuccess);
++    // Only the bank value takes what the device holds: a value published to the channels here would replace
++    // the values of their records before those are sent to the device.
++    status = ulAIGetConfig(daqDeviceHandle_, AI_CFG_OTD_MODE, bank, &value);
++    if (status) break;
++    setIntegerParam(addr, openDetectBank_, value == OTD_ENABLED);
++    setParamStatus(addr, openDetectBank_, asynSuccess);
+     for (unsigned int index=0; index<2 && !status; index++) {
+       char text[MAX_STRING_SIZE] = "";
+       unsigned int length = sizeof(text);
+@@ -2499,9 +2512,11 @@ asynStatus MultiFunction::writeInt32(asynUser *pasynUser, epicsInt32 value)
+   if (!connected_) return asynDisconnected;
+ 
+   this->getAddress(pasynUser, &addr);
+-  // Thermocouple readback retains the last confirmed setting on write failure, and so do the rejection
+-  // frequency of a network TC32 and the calibration table of a network TC32 or an E-TC.
+-  if (function != thermocoupleType_ && function != rejectFrequency_ && function != calTableType_)
++  // Thermocouple readback retains the last confirmed setting on write failure, and so do the open
++  // detection, the rejection frequency of a network TC32 and the calibration table of a network TC32 or
++  // an E-TC.
++  if (function != thermocoupleType_ && function != rejectFrequency_ && function != calTableType_ &&
++      function != thermocoupleOpenDetect_ && function != openDetectBank_)
+     setIntegerParam(addr, function, value);
+ 
+   bool isThermocouple = true;
+@@ -2574,6 +2589,10 @@ asynStatus MultiFunction::writeInt32(asynUser *pasynUser, epicsInt32 value)
+     reportError(status, functionName, "Setting thermocouple type");
+   }
+ 
++  else if (function == openDetectBank_ || (function == thermocoupleOpenDetect_ && openDetectIsPerBank())) {
++    status = setBankOpenDetect(addr, value);
++  }
++
+   else if ((function == thermocoupleOpenDetect_) && isThermocouple) {
+     status = setOpenThermocoupleDetect(addr, value);
+   }
+@@ -2763,7 +2782,8 @@ asynStatus MultiFunction::writeInt32(asynUser *pasynUser, epicsInt32 value)
+   }
+   ULMutex.unlock();
+ 
+-  if (!status && (function == thermocoupleType_ || function == rejectFrequency_ || function == calTableType_))
++  if (!status && (function == thermocoupleType_ || function == rejectFrequency_ || function == calTableType_ ||
++                  function == thermocoupleOpenDetect_))
+     setIntegerParam(addr, function, value);
+   if (!status && addr >= 0 && addr < MAX_SIGNALS) {
+     if (function == thermocoupleType_) savedTCType_[addr] = value;
+@@ -2783,6 +2803,9 @@ asynStatus MultiFunction::writeInt32(asynUser *pasynUser, epicsInt32 value)
+   }
+ 
+   callParamCallbacks(addr);
++  if ((function == thermocoupleOpenDetect_ || function == openDetectBank_) && openDetectIsPerBank()) {
++    for (int channel=0; channel<numTemperatureIn_; channel++) callParamCallbacks(channel);
++  }
+   if (status == 0) {
+     asynPrint(pasynUser, ASYN_TRACEIO_DRIVER,
+              "%s:%s, port %s, wrote %d to address %d\n",
+@@ -2821,6 +2844,49 @@ int MultiFunction::setOpenThermocoupleDetect(int addr, int value)
+   return status;
+ }
+ 
++// A network TC32 and an E-TC have one open detection setting for each bank of up to 32 channels.
++bool MultiFunction::openDetectIsPerBank()
++{
++  return boardType_ == ETH_TC32 || boardType_ == E_TC;
++}
++
++// Writes the open detection of the bank that holds the address and reads it back, because ULDAQ does not
++// report that the device refused the write. The bank value takes what the device holds. When that is the
++// written value, every channel of the bank takes it, so that their records agree with the device; otherwise
++// the write fails and the channels keep the value they had.
++int MultiFunction::setBankOpenDetect(int addr, int value)
++{
++  static const char *functionName = "setBankOpenDetect";
++  int status = 0;
++  if (!openDetectIsPerBank()) {
++    reportError(-1, functionName, "The open detection of a bank needs a network TC32 or an E-TC");
++    return -1;
++  }
++  #ifdef linux
++  int bank = (addr >= 32) ? 1 : 0;
++  int first = bank * 32;
++  long long mode = 0;
++  value = value ? 1 : 0;
++  status = setOpenThermocoupleDetect(addr, value);
++  if (status) return status;
++  ULMutex.lock();
++  status = ulAIGetConfig(daqDeviceHandle_, AI_CFG_OTD_MODE, bank, &mode);
++  ULMutex.unlock();
++  reportError(status, functionName, "Reading the open detection");
++  if (status) return status;
++  int held = (mode == OTD_ENABLED) ? 1 : 0;
++  setIntegerParam(first, openDetectBank_, held);
++  if (held != value) {
++    reportError(-1, functionName, "The device did not take the open detection");
++    return -1;
++  }
++  for (int channel=first; channel<first+32 && channel<numTemperatureIn_; channel++) {
++    setIntegerParam(channel, thermocoupleOpenDetect_, held);
++  }
++  #endif
++  return status;
++}
++
+ // Writes the mains rejection frequency or the calibration table of the channel bank that holds the
+ // channel addr, for a network TC32, and the calibration table of an E-TC, which has one table for the
+ // whole unit and no rejection frequency. The value must be one of the two ULDAQ enumerators, which start
+diff --git a/tests/test_reconnect.pl b/tests/test_reconnect.pl
+index f97b5fb..13c2f3d 100644
+--- a/tests/test_reconnect.pl
++++ b/tests/test_reconnect.pl
+@@ -47,7 +47,8 @@ my %CASES = map { $_ => 1 } qw(reconnect digital-word digital-control digital-po
+     temperature-first-start-on temperature-first-start-on-reapply temperature-first-start-off-reapply
+     temperature-first-start-default
+     temperature-calibration-reported etc-calibration-reported etc-connect etc-sensor etc-reapply-offline etc-calibration etc-calibration-cycle
+-    etc-cold-junction analog-read-error poll-time-status temperature-type-refused temperature-type-retry);
++    etc-cold-junction analog-read-error temperature-open-detect-bank etc-open-detect-bank
++    poll-time-status temperature-type-refused temperature-type-retry);
+ my $SENSOR_DISABLED = 1073741824;
+ my $SENSOR_THERMOCOUPLE = 2;
+ my $TC_TYPE_K = 2;
+@@ -2339,6 +2340,142 @@ sub exercise_analog_read_error {
+     return;
+ }
+ 
++# Number of measurement configuration writes, which carry the open detection, since a traffic position.
++sub detect_writes {
++    my ($run, $from) = @_;
++    my $command = $run->{etc} ? 0x17 : 0x19;
++    return scalar grep { $run->{device}{traffic}[$_]{command} == $command } $from .. $#{$run->{device}{traffic}};
++}
++
++# Waits until the unit has received a number of these writes and two later polls have updated a temperature
++# record. The callbacks of a write are queued before those of a later poll, so the records of the setting
++# have been processed by then, whatever they show.
++sub wait_detect_writes {
++    my ($run, $from, $count) = @_;
++    wait_condition($run, sub { detect_writes($run, $from) >= $count; }, 30)
++        or die "open detection writes deadline exceeded\n";
++    for (1, 2) {
++        my $time = record_values($run, 'TEST:T0')->{time};
++        wait_condition($run, sub { record_values($run, 'TEST:T0')->{time} > $time; })
++            or die "temperature update deadline exceeded\n";
++    }
++    return;
++}
++
++# The open detection records of the channels and of the bank or unit, and those that do not show a value
++# without an alarm.
++sub detect_records {
++    my ($run) = @_;
++    my ($last, $bank) = $run->{etc} ? ($ETC_CHANNELS - 1, 'Unit') : (31, 'Bank0');
++    return {map { $_ => record_values($run, "TEST:${_}OpenTCDetect") } $bank, map { "T$_" } 0 .. $last};
++}
++
++sub detect_differs {
++    my ($records, $value, @names) = @_;
++    @names = sort keys %$records unless @names;
++    return [grep { $records->{$_}{value} != $value || $records->{$_}{severity} != 0 } @names];
++}
++
++sub exercise_open_detect_bank {
++    my ($run) = @_;
++    my $device = $run->{device};
++    read_prefix($run, 'READY');
++    command($run, "PUT TEST:T${_}OpenTCDetect 1") for 0 .. 31;
++    $device->{measure} = "\x01\x01";
++    $device->{online} = 1;
++    wait_connected($run, 1);
++    wait_detect_writes($run, 0, 32);
++    my $wrong = detect_differs(detect_records($run), 1);
++    check($run, 'open detection of the records reaches a unit switched on later and all records show it',
++        !(measurement($device, 0) & 1) && !@$wrong, {unit => unpack('H*', $device->{measure}), differ => $wrong});
++
++    my $from = @{$device->{traffic}};
++    command($run, 'PUT TEST:T5OpenTCDetect 0');
++    wait_detect_writes($run, $from, 1);
++    $wrong = detect_differs(detect_records($run), 0);
++    check($run, 'open detection written to one channel changes the unit and all records of the bank',
++        (measurement($device, 0) & 1) && !@$wrong, {unit => unpack('H*', $device->{measure}), differ => $wrong});
++
++    $from = @{$device->{traffic}};
++    command($run, 'PUT TEST:Bank0OpenTCDetect 1');
++    wait_detect_writes($run, $from, 1);
++    $wrong = detect_differs(detect_records($run), 1);
++    check($run, 'open detection written to the bank changes the unit and all records and leaves the other bank',
++        $device->{measure} eq "\x00\x01" && !@$wrong, {unit => unpack('H*', $device->{measure}), differ => $wrong});
++
++    my $faults = @{$device->{faults}};
++    $from = @{$device->{traffic}};
++    $device->{fault} = [0x19, 'status', 0, 3];
++    command($run, 'PUT TEST:T7OpenTCDetect 0');
++    wait_detect_writes($run, $from, 1);
++    die "open detection refusal not reached\n" unless @{$device->{faults}} == $faults + 1;
++    my $records = detect_records($run);
++    $wrong = detect_differs($records, 1, grep { $_ ne 'T7' } sort keys %$records);
++    check($run, 'refused open detection write leaves an alarm on its record only',
++        $records->{T7}{severity} == 3 && !(measurement($device, 0) & 1) && !@$wrong,
++        {written => $records->{T7}, unit => unpack('H*', $device->{measure}), differ => $wrong});
++    $from = @{$device->{traffic}};
++    command($run, 'PUT TEST:T7OpenTCDetect 1');
++    wait_detect_writes($run, $from, 1);
++
++    # The unit loses its configuration with the connection. The bank record is judged once channel 31, whose
++    # callbacks follow those of the bank, shows the loss.
++    $device->{fault} = [0x12, 'eof'];
++    wait_connected($run, 0);
++    wait_condition($run, sub { record_values($run, 'TEST:T31')->{severity} == 3; }) or die "loss not shown\n";
++    my $lost = record_values($run, 'TEST:Bank0OpenTCDetect');
++    $device->{measure} = "\x01\x01";
++    $from = @{$device->{traffic}};
++    $device->{online} = 1;
++    wait_connected($run, 1);
++    wait_detect_writes($run, $from, 32);
++    $wrong = detect_differs(detect_records($run), 1);
++    check($run, 'bank record shows an alarm during a loss and all records agree with the unit after it',
++        $lost->{severity} == 3 && !(measurement($device, 0) & 1) && !@$wrong,
++        {lost => $lost, unit => unpack('H*', $device->{measure}), differ => $wrong});
++    check($run, 'open detection fixture commands supported', !@{$device->{errors}}, $device->{errors});
++    return;
++}
++
++sub exercise_etc_open_detect_bank {
++    my ($run) = @_;
++    my $device = $run->{device};
++    my @channels = map { "T$_" } 0 .. $ETC_CHANNELS - 1;
++    read_prefix($run, 'READY');
++    wait_detect_writes($run, 0, $ETC_CHANNELS);
++    my $wrong = detect_differs(detect_records($run), 0);
++    check($run, 'E-TC open detection written at the IOC start is shown by the channel and unit records',
++        (measurement($device) & 1) && !@$wrong, {unit => unpack('H*', $device->{measure}), differ => $wrong});
++
++    # Without the reconnect records nothing writes the setting again, so only the unit record follows the unit.
++    $device->{fault} = [0x10, 'eof'];
++    wait_connected($run, 0);
++    $device->{measure} = "\0";
++    my $from = @{$device->{traffic}};
++    $device->{online} = 1;
++    wait_connected($run, 1);
++    wait_detect_writes($run, $from, 0);
++    my $records = detect_records($run);
++    $wrong = [@{detect_differs($records, 1, 'Unit')}, @{detect_differs($records, 0, @channels)}];
++    check($run, 'E-TC unit record alone shows a setting that the unit changed during a loss',
++        detect_writes($run, $from) == 0 && !@$wrong, {writes => detect_writes($run, $from), differ => $wrong});
++
++    $from = @{$device->{traffic}};
++    command($run, 'PUT TEST:T3OpenTCDetect 1');
++    wait_detect_writes($run, $from, 1);
++    my $by_channel = detect_differs(detect_records($run), 1);
++    my $enabled = !(measurement($device) & 1);
++    $from = @{$device->{traffic}};
++    command($run, 'PUT TEST:UnitOpenTCDetect 0');
++    wait_detect_writes($run, $from, 1);
++    my $by_unit = detect_differs(detect_records($run), 0);
++    check($run, 'E-TC open detection written to a channel and to the unit changes all records',
++        $enabled && (measurement($device) & 1) && !@$by_channel && !@$by_unit,
++        {unit => unpack('H*', $device->{measure}), by_channel => $by_channel, by_unit => $by_unit});
++    check($run, 'E-TC fixture commands supported', !@{$device->{errors}}, $device->{errors});
++    return;
++}
++
+ sub exercise_diagnostics {
+     my ($run) = @_;
+     my $device = $run->{device};
+@@ -2823,6 +2960,10 @@ sub main {
+             $run->{device}{online} = 1 if $case eq 'temperature-reapply-cycle';
+             $run->{reapply} = 1;
+         }
++        elsif ($case eq q(temperature-open-detect-bank)) {
++            $run->{device} = TC32->new();
++            $run->{reapply} = 1;
++        }
+         elsif ($case eq q(analog-read-error)) {
+             $run->{device} = E1608->new();
+             $run->{device}{online} = 1;
+@@ -2853,6 +2994,8 @@ sub main {
+         elsif ($case =~ /\Atemperature-first-start-/) { exercise_first_start($run); }
+         elsif ($case =~ /\Atemperature-cold-start/) { exercise_cold_start($run); }
+         elsif ($case eq q(analog-read-error)) { exercise_analog_read_error($run); }
++        elsif ($case eq q(temperature-open-detect-bank)) { exercise_open_detect_bank($run); }
++        elsif ($case eq q(etc-open-detect-bank)) { exercise_etc_open_detect_bank($run); }
+         elsif ($case eq q(poll-time-status)) { exercise_poll_time($run); }
+         elsif ($case eq q(etc-connect)) { exercise_etc_connect($run); }
+         elsif ($case eq q(etc-sensor)) { exercise_etc_sensor($run); }
+@@ -2910,7 +3053,7 @@ Print usage and exit successfully.
+ 
+ =item --case NAME
+ 
+-Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, temperature-cold-start-reapply, temperature-cold-start-online, temperature-cold-start-values, temperature-write-count-on, temperature-write-count-off, temperature-first-start-on, temperature-first-start-on-reapply, temperature-first-start-off-reapply, temperature-first-start-default, temperature-calibration-reported, etc-calibration-reported, etc-connect, etc-sensor, etc-reapply-offline, etc-calibration, etc-calibration-cycle, etc-cold-junction, analog-read-error, poll-time-status, temperature-type-refused or temperature-type-retry. Each invocation creates a fresh IOC and its external fixtures.
++Select reconnect (default), digital-word, digital-control, digital-policy, digital-bits, enum-tc32-online, enum-tc32-offline, enum-e1608-online, enum-e1608-offline, enum-e1608-init, bounds-tc32-online, bounds-tc32-offline, bounds-e1608-online, bounds-e1608-offline, mac-tc32-online, mac-tc32-offline, mac-two-ports, mac-known-absent, endpoint-same-ip, endpoint-mixed, endpoint-distinct-ip, endpoint-default-port, endpoint-alt-port, endpoint-hostname, endpoint-hostname-port, endpoint-wrong-port, silent-device, read-error, temperature-array, temperature-diagnostics, temperature-sensor, temperature-reapply-offline, temperature-reapply-cycle, temperature-cold-start-reapply, temperature-cold-start-online, temperature-cold-start-values, temperature-write-count-on, temperature-write-count-off, temperature-first-start-on, temperature-first-start-on-reapply, temperature-first-start-off-reapply, temperature-first-start-default, temperature-calibration-reported, etc-calibration-reported, etc-connect, etc-sensor, etc-reapply-offline, etc-calibration, etc-calibration-cycle, etc-cold-junction, analog-read-error, temperature-open-detect-bank, etc-open-detect-bank, poll-time-status, temperature-type-refused or temperature-type-retry. Each invocation creates a fresh IOC and its external fixtures.
+ 
+ Enum cases compare all record enum states with public driver reads and model-specific expected values, write every supported selection through the record, and check RVAL, SDEF, asynchronous completion, alarm severity and public driver readback. They repeat two transport failures and reconnects. The init case holds the real IOC after record initialization, enables device responses, proves connection while interruptAccept is zero, and resumes IOC initialization.
+ 
+@@ -2936,6 +3079,8 @@ The etc-connect, etc-sensor and etc-reapply-offline cases run the same IOC again
+ 
+ The analog-read-error case gives two analog inputs of an E-1608 an input range that the unit does not support, so that the vendor library refuses every read of them while the connection stays, and requires one error line for each channel during 100 polls beside a third channel that stays valid, one line for the first channel that is set back while the other still fails, one line for the other and an empty LAST_ERROR_MESSAGE when both are back, and one line for each channel after a reconnect during the failure.
+ 
++The temperature-open-detect-bank case starts the IOC with a TC32 off that holds the open detection disabled and with Enable in the 32 channel records, and requires the unit, the channel records and Bank0OpenTCDetect to show Enable after the first connection. A write to one channel record and a write to the bank record must each reach the unit and change all 33 records, with the expansion bank unchanged. A write that the unit refuses must leave an alarm on the written record only, and a lost connection an alarm on the bank record until the records agree with the unit again. The etc-open-detect-bank case does the same writes on an E-TC with 8 channels, starts with the unit on so that the writes at the start of the IOC reach UnitOpenTCDetect, and changes the setting of the unit during a loss, which only UnitOpenTCDetect must show.
++
+ The poll-time-status case loads measCompDevice.template through RECONNECT_DEVICE and reads TEST:PollTimeMS of a network TC32. It requires the record to be valid with a value while the unit is connected, INVALID while the unit is disconnected after an EOF, valid with a time stamp later than the moment the unit returns, and valid while a digital input read fails with the bad-size fault kept armed and the port stays connected. The disconnection and the read error are confirmed from the temperature and digital input records before the poll time record is judged.
+ 
+ The temperature-type-refused case arms the status fault of the fixture on the type write of a network TC32 (command 0x15), with frame status 3 and then 2, and writes a type to channel 0. It requires the reply to be the complete frame a refusing unit sends (the status, no payload), the unit to keep its type, the port to stay connected with valid temperatures and no new connection, and the next type write to be applied. The fault stays armed through every attempt of the driver, and the IOC must return an error for the write, which needs the ULDAQ patch that reports the refusal.

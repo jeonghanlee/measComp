@@ -1,0 +1,74 @@
+{
+   "mutations" : [
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "open-detect-unit-to-channels",
+         "intended" : [
+            "open detection of the records reaches a unit switched on later and all records show it"
+         ],
+         "new" : "    setIntegerParam(addr, openDetectBank_, value == OTD_ENABLED);\n    for (int c=0; c<numTemperatureIn_; c++) setIntegerParam(c, thermocoupleOpenDetect_, value == OTD_ENABLED);\n",
+         "old" : "    setIntegerParam(addr, openDetectBank_, value == OTD_ENABLED);\n"
+      },
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "open-detect-channel-alone",
+         "intended" : [
+            "open detection written to one channel changes the unit and all records of the bank"
+         ],
+         "new" : "    int heldChannels[MAX_SIGNALS];\n    for (int c=0; c<MAX_SIGNALS; c++) if (getIntegerParam(c, thermocoupleOpenDetect_, &heldChannels[c])) heldChannels[c] = -1;\n    status = setBankOpenDetect(addr, value);\n    if (function == thermocoupleOpenDetect_) for (int c=0; c<MAX_SIGNALS; c++) if (c != addr && heldChannels[c] >= 0) setIntegerParam(c, thermocoupleOpenDetect_, heldChannels[c]);\n",
+         "old" : "    status = setBankOpenDetect(addr, value);\n"
+      },
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "open-detect-bank-alone",
+         "intended" : [
+            "open detection written to the bank changes the unit and all records and leaves the other bank"
+         ],
+         "new" : "    int heldChannels[MAX_SIGNALS];\n    for (int c=0; c<MAX_SIGNALS; c++) if (getIntegerParam(c, thermocoupleOpenDetect_, &heldChannels[c])) heldChannels[c] = -1;\n    status = setBankOpenDetect(addr, value);\n    if (function == openDetectBank_) for (int c=0; c<MAX_SIGNALS; c++) if (heldChannels[c] >= 0) setIntegerParam(c, thermocoupleOpenDetect_, heldChannels[c]);\n",
+         "old" : "    status = setBankOpenDetect(addr, value);\n"
+      },
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "open-detect-not-confirmed",
+         "intended" : [
+            "refused open detection write leaves an alarm on its record only"
+         ],
+         "new" : "  int held = value;\n",
+         "old" : "  int held = (mode == OTD_ENABLED) ? 1 : 0;\n"
+      },
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "open-detect-no-loss-alarm",
+         "intended" : [
+            "bank record shows an alarm during a loss and all records agree with the unit after it"
+         ],
+         "new" : "    if (!initialized_) setParamStatus(addr, openDetectBank_, status);\n",
+         "old" : "    setParamStatus(addr, openDetectBank_, status);\n"
+      },
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "open-detect-bank-not-updated",
+         "intended" : [
+            "E-TC open detection written at the IOC start is shown by the channel and unit records"
+         ],
+         "new" : "",
+         "old" : "  setIntegerParam(first, openDetectBank_, held);\n"
+      },
+      {
+         "also" : [],
+         "file" : "measCompApp/src/drvMultiFunction.cpp",
+         "id" : "open-detect-not-read",
+         "intended" : [
+            "E-TC unit record alone shows a setting that the unit changed during a loss"
+         ],
+         "new" : "",
+         "old" : "    setIntegerParam(addr, openDetectBank_, value == OTD_ENABLED);\n"
+      }
+   ]
+}

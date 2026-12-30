@@ -7,7 +7,7 @@ Canonical branch or ref: site
 Git upstream: origin/site
 Remote tracker: none; GitHub milestone 2 of jeonghanlee/measComp, "Network thermocouple acquisition", is closed (2026-12-08), and no issue of the repository is open: issue [#16](https://github.com/jeonghanlee/measComp/issues/16) of row M4 and issue [#19](https://github.com/jeonghanlee/measComp/issues/19) of row M9 are closed (observed 2026-12-28T21:35Z)
 
-Next session entry point: No row of `## Milestone` is open. No row of `## Backlog` is open either. Ask the owner for the next work: the decision that waits is a per-bank open detection record (outside M7). The head of `site` holds a driver change that no tag contains: commit 0bd4151 (row M2) prints a lasting analog input error once per channel; on 2026-12-29 the lab EPICS-env session was told that the TC-32 and the E-TC do not need it, and the office one that it need not wait for it with 4.4-2. When the next tag, 4.4-3, is made is not decided; the proposal made to the owner is to wait for a further change. The measComp tag 4.4-2 is on d3a3e41 since 2026-12-29 and requires the uldaq-env tag 1.2.2-4 (df3beb4), because the case `etc-calibration` fails with an earlier library (row M12); both are installed in the lab tree since that day, and both names were sent to the lab and the office EPICS-env sessions (the office session confirmed them on that day and passed all 53 cases with both on EPICS Base 7.0.11, on Debian 13 and Rocky Linux 8.10; its pins move when its owner accepts the plan). The ULDAQ patch of row M11 has the uldaq-env tag 1.2.2-3 on d359f98 since 2026-12-29; the tag and the measComp merge commit 80621a6 were sent on that day to the office EPICS-env session, which pins measComp 4.4-1 and uldaq-env 1.2.2-3 since its commit b9af662 of that day and must move both to 4.4-2 and 1.2.2-4 in one step, and the tag to the lab EPICS-env session. The writes that the library still does not check for a refusal are listed in jeonghanlee/uldaq-env#8, which is open. The fork has its first own tag since 2026-12-29: 4.4-1 on 22fc011, where 4.4 is the upstream version and 1 the serial of the fork; its driver, records and tests equal 80621a6 and a4de240, it requires uldaq-env 1.2.2-3, and it was sent to the lab and the office EPICS-env sessions on that day. Later changes are made on `site` without a branch (decided 2026-12-28). The cold-junction part of M3, two records of the E-TC decided on 2026-12-29, is in commit 62287f3, which 4.4-2 contains and 4.4-1 does not, and M3 is Complete since that day. The release tally of `## Milestone` is seven M rows and one G row: all Complete. The branch `site` holds the start-value fix since the merge commit c5f4c30 (2026-12-11) and the single-writer change of the thermocouple settings since the merge commit 017ec97 (2026-12-17); 017ec97 was sent to the office EPICS-env session on 2026-12-23 and to the lab EPICS-env and lab tcmd sessions on 2026-12-24, with the M9 plan; on 2026-12-29 the lab EPICS tree holds the directories measComp-1612c38, measComp-1f3d7ad, measComp-2a21850, measComp-2a4d74f, measComp-a4de240, measComp-767d096, measComp-4.4.2 (the tag 4.4-2), measComp-8963799, measComp-c38974e and measComp-f95e8a3, and its link `modules/measComp` points to measComp-c38974e (recheck: `ls` of the `modules` directory and `readlink` of that link); the newest installed measComp is 4.4.2, and the ULDAQ library of the tree is built from uldaq-env 1.2.2-4, which every measComp directory of the tree loads; the EPICS-env session installs a new commit after its owner authorizes it; the tcmd session reported that its site database has `PINI=NO` on the four setting records (tcmd commit 4ef1d0b) and `OpenTCDetect` VAL 1 with no init record, that its 24-hour run on measComp-2a4d74f ended on 2026-12-29 (row M9), and that its checks of 2026-12-29 used measComp-a4de240 with tcmd d22df3a on the TC-32 (row M11) and measComp-767d096 with later tcmd changes on the E-TC (row M3, T8, and row M12, T4); which measComp directory the tcmd repository pins outside its tests was not reported.
+Next session entry point: No row of `## Milestone` is open. In `## Backlog` only M13 is left, the open detection records that can differ from the unit, which the owner deferred on 2026-12-30 (2026-12-29 PST); its detail holds the finding and three ways to go on. Ask the owner for the next work. The head of `site` holds a driver change that no tag contains: commit 0bd4151 (row M2) prints a lasting analog input error once per channel; on 2026-12-29 the lab EPICS-env session was told that the TC-32 and the E-TC do not need it, and the office one that it need not wait for it with 4.4-2. When the next tag, 4.4-3, is made is not decided; the proposal made to the owner is to wait for a further change. The measComp tag 4.4-2 is on d3a3e41 since 2026-12-29 and requires the uldaq-env tag 1.2.2-4 (df3beb4), because the case `etc-calibration` fails with an earlier library (row M12); both are installed in the lab tree since that day, and both names were sent to the lab and the office EPICS-env sessions (the office session passed all 53 cases with both on EPICS Base 7.0.11, on Debian 13 and Rocky Linux 8.10, and pins both). The ULDAQ patch of row M11 has the uldaq-env tag 1.2.2-3 on d359f98 since 2026-12-29; the tag and the measComp merge commit 80621a6 were sent on that day to the office EPICS-env session, which pinned measComp 4.4-1 and uldaq-env 1.2.2-3 in its commit b9af662 of that day and pins measComp 4.4-2 with uldaq-env 1.2.2-4 since its commit 64ed45e (2026-12-30, 2026-12-29 PST), and the tag to the lab EPICS-env session. The writes that the library still does not check for a refusal are listed in jeonghanlee/uldaq-env#8, which is open. The fork has its first own tag since 2026-12-29: 4.4-1 on 22fc011, where 4.4 is the upstream version and 1 the serial of the fork; its driver, records and tests equal 80621a6 and a4de240, it requires uldaq-env 1.2.2-3, and it was sent to the lab and the office EPICS-env sessions on that day. Later changes are made on `site` without a branch (decided 2026-12-28). The cold-junction part of M3, two records of the E-TC decided on 2026-12-29, is in commit 62287f3, which 4.4-2 contains and 4.4-1 does not, and M3 is Complete since that day. The release tally of `## Milestone` is seven M rows and one G row: all Complete. The branch `site` holds the start-value fix since the merge commit c5f4c30 (2026-12-11) and the single-writer change of the thermocouple settings since the merge commit 017ec97 (2026-12-17); 017ec97 was sent to the office EPICS-env session on 2026-12-23 and to the lab EPICS-env and lab tcmd sessions on 2026-12-24, with the M9 plan; on 2026-12-29 the lab EPICS tree holds the directories measComp-1612c38, measComp-1f3d7ad, measComp-2a21850, measComp-2a4d74f, measComp-a4de240, measComp-767d096, measComp-4.4.2 (the tag 4.4-2), measComp-8963799, measComp-c38974e and measComp-f95e8a3, and its link `modules/measComp` points to measComp-c38974e (recheck: `ls` of the `modules` directory and `readlink` of that link); the newest installed measComp is 4.4.2, and the ULDAQ library of the tree is built from uldaq-env 1.2.2-4, which every measComp directory of the tree loads; the EPICS-env session installs a new commit after its owner authorizes it; the tcmd session reported that its site database has `PINI=NO` on the four setting records (tcmd commit 4ef1d0b) and `OpenTCDetect` VAL 1 with no init record, that its 24-hour run on measComp-2a4d74f ended on 2026-12-29 (row M9), and that its checks of 2026-12-29 used measComp-a4de240 with tcmd d22df3a on the TC-32 (row M11) and measComp-767d096 with later tcmd changes on the E-TC (row M3, T8, and row M12, T4); which measComp directory the tcmd repository pins outside its tests was not reported.
 
 ## Scope
 
@@ -608,7 +608,7 @@ The tcmd session holds the lab TC-32 and runs M11 / T1 on it; M11 waits for that
 
 ## Backlog
 
-Backlog rows are unassigned, use the same schema, and are excluded from the release tally. All of them, M2, M3, M4, M5 and M8, are Complete.
+Backlog rows are unassigned, use the same schema, and are excluded from the release tally. M13 is Deferred; M2, M3, M4, M5 and M8 are Complete.
 
 ### Work
 
@@ -619,6 +619,7 @@ Backlog rows are unassigned, use the same schema, and are excluded from the rele
 | M4 | Thermocouple settings not sent after a sensor change or an offline start | Carry-forward | Complete | No | | After a channel is set to disabled and back to a thermocouple input, and after an IOC start with the unit off, the driver sends the thermocouple type and open-detect setting to the unit, or the owner records that it need not, verified by reading the type back from the unit; closed 2026-12-28 on the type read back from the real TC-32 (T4, 2026-12-26); the first remedy (the type sent again after the sensor write) is in commit 8729a11, and the second remedy (a template with the asyn record of the port) is in commit 322bc8e and passes its fixture cases; issue #16, closed; [detail](#m4---thermocouple-settings-not-sent-after-a-sensor-change-or-an-offline-start) |
 | M5 | Long power-off of the TC-32 on hardware | Carry-forward | Complete | No | | A power-off of the TC-32 of several hours with the IOC running is observed, with the retry intervals, the process size and the recovery recorded, or the owner records that it need not; closed 2026-12-29 on three 3-hour outages of the TC-32 and one of the E-TC, observed on 2026-12-24 and 2026-12-25 (T1); the 60-second cap stays unverified, because it needs an attempt longer than 6 seconds; [detail](#m5---long-power-off-of-the-tc-32-on-hardware) |
 | M8 | Support library records its ULDAQ dependency | Carry-forward | Complete | No | | The library built from the upstream Makefile lists libuldaq as needed, with `ULDAQ_DIR` defined and undefined; the owner chose to carry it in the upstream Makefile (option A, 2026-12-09) and the change, commit 484d00d, is merged into `site` as 8963799; observed in a scratch build of tcmd on 2026-12-09; [detail](#m8---support-library-records-its-uldaq-dependency) |
+| M13 | One open detection setting shown by many records | Carry-forward | Deferred | No | | Every open detection record of a bank shows the value that the TC-32 or the E-TC holds after a write and after a connection, while the database value still reaches a unit switched on later; deferred by the owner on 2026-12-30 (2026-12-29 PST), after a trial showed that records that follow the driver through asyn can differ from the unit when their values differ; [detail](#m13---one-open-detection-setting-shown-by-many-records) |
 
 ### Backlog Details
 
@@ -682,7 +683,7 @@ Superseded Plan Artifacts: none
 | T1 | 2026-12-29T22:27Z-22:28Z | Working tree of `site` on d7dba37 with the change (`drvMultiFunction.cpp` SHA-256 starting 84cbc1d2), whose driver and tests are those of commit 0bd4151; EPICS Base 7.0.10, asyn 4.46.0, ULDAQ of the lab tree (uldaq-env 1.2.2-4) | Pass. The change printed 2 lines while the driver before it printed 203 in the same number of polls; it passes every check. The driver before the change and the three copies fail at the planned check; each built source matches its mutated file | Runner output and evidence file of each run |
 | T2 | 2026-12-29T22:28Z-22:41Z | As T1 | Pass: 54 of 54 cases at the first attempt, 1278 checks, 0 failed | Runner output and evidence file of each run |
 | T3 | 2026-12-29T22:41Z | Debian 13 host and `jeonghanlee/rocky8-epics:1.1.0` | Pass: no error, only the expected warnings | Output of the commands |
-| T4 | 2026-12-29T22:33Z-22:37Z (4.4.2) and 22:43Z-22:46Z (the change) | The tcmd laboratory; the real E-1608 with nothing wired to it; measComp 4.4.2 installed in the lab tree, and a scratch build of the tree of T1 (`libmeasComp.so` SHA-256 starting 7690b063, read from the `/proc` maps of the IOC); ULDAQ 1.2.2-4 of the lab tree; no output record loaded | Pass. 4.4.2: no line in the first 60 s, 2374 lines in 1186 polls with two inputs refused, 407 lines in the 20 s with one, and none from the first poll after both were set back. The change: four lines in the whole run, one for each of the inputs 0 and 1 at the start (1179 polls with both refused) and one at the end of each. In both runs the inputs 0 and 1 were INVALID while refused and without alarm afterwards, 2 and 3 had no alarm, 4 to 7 were INVALID because they are not read, no disconnection and no other error line; `LAST_ERROR_MESSAGE` was empty at the end | Results reported by the tcmd session on 2026-12-29, written here |
+| T4 | 2026-12-29T22:33Z-22:37Z (4.4.2) and 22:43Z-22:46Z (the change) | The tcmd laboratory; the real E-1608 with nothing wired to it; measComp 4.4.2 installed in the lab tree, and a scratch build of the tree of T1 (`libmeasComp.so` SHA-256 starting 7690b063, read from the `/proc` maps of the IOC); ULDAQ 1.2.2-4 of the lab tree; no output record loaded | Pass. 4.4.2: no line in the first 60 s, 2374 lines in 1186 polls with two inputs refused, 407 lines in the 20 s with one, and none from the first poll after both were set back. The change: four lines in the whole run, one for each of the inputs 0 and 1 at the start (1179 polls with both refused) and one at the end of each. In both runs the inputs 0 and 1 were INVALID while refused and without alarm afterwards, 2 and 3 had no alarm, 4 to 7 were INVALID because they are not read, no disconnection and no other error line; `LAST_ERROR_MESSAGE` was empty at the end | Results reported by the tcmd session on 2026-12-29, written here; recorded in tcmd 1cbf612 as M16 |
 
 ##### Closure Evidence
 
@@ -993,6 +994,75 @@ Superseded Plan Artifacts: none
 ##### Closure Evidence
 
 - Closed on 2026-12-10: the owner merged commit 484d00d into `site` as 8963799 and T2 passes. The `ULDAQ_DIR`-undefined form was checked on the branch only (T1). The duplicate entry of the EPICS-env line was checked in one build on one host, not in the EPICS-env tree.
+
+##### GitHub Projection
+
+Title: none
+Labels: none
+GitHub Milestone: none
+Observed State: none
+Observed Labels: none
+Observed Milestone: none
+Last Compared: never
+
+#### M13 - One Open Detection Setting Shown By Many Records
+
+Origin: 84122eb / M13
+Identity History: none
+GitHub Issue: none
+Status: Deferred
+
+##### Summary
+
+A network TC-32 holds one open thermocouple detection setting for each bank of 32 channels and an E-TC one for its 8 channels (seen on both real units by the tcmd session), but every channel has an `OpenTCDetect` record that shows the value written to itself last. After "Disable" is written to one channel the unit disables the detection for the whole bank while the other records still show "Enable". At each connection the reconnect records send all 32 values one after another, so different values in the database leave the one written last.
+
+##### Scope
+
+Let the records of the open detection show what the unit holds, on a network TC-32 and an E-TC.
+
+Out of scope: USB boards, which can have a setting for each channel; the site templates of the tcmd repository.
+
+##### Completion Criteria
+
+- After a write to any open detection record, and after each connection, every open detection record of the bank shows the value that the unit holds, shown by fixture cases and on the real units, and the value of the database still reaches a unit that is switched on after the IOC start.
+
+##### Dependencies And Decisions
+
+- Decision Date: 2026-12-30 (2026-12-29 PST). The owner chose to keep the channel records and to let them follow the setting of the bank, with a record for the bank (`Bank0OpenTCDetect`) and the unit (`UnitOpenTCDetect`), and accepted a plan. The change was written and passed its two fixture cases (T1); the run of every case and the runs on the real units were not made.
+- Decision Date: 2026-12-30 (2026-12-29 PST). The owner deferred the row with its limits recorded, after the tests showed that the way chosen can leave a record that differs from the unit. No condition or date for resuming was set.
+- Finding of the trial: the channel records followed the driver through `info(asyn:READBACK, "1")`. When asyn 4.46.0 has a new value for such an output record and the record starts its own write before that value is processed, `outputCallbackCallback()` of `devAsynInt32.c` drops the new value but has already copied it over the value to be written, so the unit receives the new value and the record keeps showing its own. In the run of the mutation `open-detect-unit-to-channels` (T1), a driver that also published the setting read from the unit to the channels, asyn printed its warning for all 32 records, the unit received Disable 32 times and the records showed Enable. With equal values in all records of a bank the replaced value is the same and nothing goes wrong: the two cases of the change ran without that warning. It can happen when the channels hold different values at a connection, or when two clients write opposite values at almost the same time.
+- Also found: ULDAQ does not report a refused write of the open detection (jeonghanlee/uldaq-env#8), so a driver that shares a written value with other records has to read the setting back first.
+- Rules for any way that lets records follow the driver: the parameter takes a written value only after the write succeeded, because a value set before a failed write comes back to the record through asyn and clears its alarm (read in the asyn and driver source, not run); and the value read from the unit at a connection goes to the bank record only, because in the channel records it replaces the value of the database before that is sent (seen in the same run).
+- The trial is kept in `docs/deferred/open-detect-bank.patch`: the driver, the templates and the cases `temperature-open-detect-bank` and `etc-open-detect-bank`. It applies to commit 774f1a4 with `git apply`. `docs/deferred/open-detect-bank-mutations.json` holds the seven mutations with their expected failures, in the form that `build-mutants.py` of the test-framework skill reads. Remove both files when the row is finished or retired.
+- Ways to go on, none chosen: (A, recommended) let one record for each bank write the setting at a start and a connection, with the channel records only following it, which removes the different values at a connection and lowers the writes from 32 to 1, but moves the value of the database from the channel records to the bank record; (B) have the defect corrected in asyn, after a check whether a later version has it; (C) let the driver send the value of the unit to the written record again after each write. After A alone two opposite writes at almost the same time can still leave one channel record wrong.
+- Limits that stay while the row is deferred: a channel record can show a value that the unit does not hold. The owner of a database gives all channels of a bank the same value (`docs/reconnection.md`).
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none for a way to go on; the plan accepted on 2026-12-30 (2026-12-29 PST) is superseded by the finding above
+Implementation Authorization: none
+Superseded Plan Artifacts: none
+
+1. Choose among A, B and C, or another way, before a new plan is written; for A, the driver part of `docs/deferred/open-detect-bank.patch` can be used, and the writes at a start and a connection change.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Run the two cases of the trial once on it, once on the driver before it, and the case that each of the seven mutations names once on its driver. | Common integration environment with the TC32 and E-TC fixtures | The trial passes; every other driver fails at the planned check. |
+| T2 | Integration | For the way that is chosen: give the channel records of a bank different values, connect, and compare every open detection record with the unit. | Common integration environment with the TC32 fixture | All records show the value of the unit. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | 2026-12-30T02:02Z-02:03Z (2026-12-29 18:02-18:03 PST) | Commit 774f1a4 with the trial; EPICS Base 7.0.10, asyn 4.46.0, uldaq-env 1.2.2-4 | Pass for the trial: the database value reached a TC-32 switched on later, a write to one channel and a write to the bank each changed all 33 records, a write refused with frame status 3 left an alarm on the written record only, and the bank record showed an alarm during a loss; on an E-TC the writes at the IOC start reached the unit record, and that record alone showed a setting changed during a loss. The driver before it and the seven mutated drivers failed at the planned checks. The first mutation also showed the asyn finding above, which the checks of the trial do not cover | `docs/deferred/open-detect-bank.patch` and `docs/deferred/open-detect-bank-mutations.json` |
+| T2 | Not run | Common integration environment | Pending | none |
+
+##### Closure Evidence
+
+- Not closed.
 
 ##### GitHub Projection
 
